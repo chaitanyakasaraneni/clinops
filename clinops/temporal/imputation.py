@@ -143,6 +143,8 @@ class Imputer:
     ) -> None:
         if max_gap_hours is not None and not time_col:
             raise ValueError("max_gap_hours requires time_col to be set")
+        if max_gap_hours is not None and max_gap_hours < 0:
+            raise ValueError(f"max_gap_hours must be non-negative, got {max_gap_hours}")
         if per_patient and not id_col:
             raise ValueError("per_patient=True requires id_col to be set")
         if strategy in (ImputationStrategy.BACKWARD_FILL, ImputationStrategy.LINEAR):
@@ -164,6 +166,7 @@ class Imputer:
 
     def fit(self, df: pd.DataFrame) -> Imputer:
         """Compute imputation statistics from a reference DataFrame (training set)."""
+        self._check_columns(df)
         if self.strategy in (ImputationStrategy.MEAN, ImputationStrategy.MEDIAN):
             self._fill_values, self._patient_stats = self._compute_stats(df)
             # Kept for backwards compatibility with code that inspects these attributes.
@@ -184,12 +187,16 @@ class Imputer:
             For ``MEAN`` / ``MEDIAN`` if :meth:`fit` has not been called. Their
             statistics must come from training data, never from the data being
             transformed.
+        ValueError
+            If ``id_col`` or ``time_col`` is set but missing from ``df``.
+            Without the id, values would carry from one patient into the next.
         """
+        self._check_columns(df)
         df = df.copy()
         numeric_cols = [
             c for c in df.select_dtypes(include=[np.number]).columns if c != self.id_col
         ]
-        has_id = bool(self.id_col) and self.id_col in df.columns
+        has_id = self.id_col is not None
 
         if self.strategy == ImputationStrategy.NONE:
             return df
@@ -258,6 +265,11 @@ class Imputer:
             df[numeric_cols] = df[numeric_cols].fillna(0.0)
 
         return df
+
+    def _check_columns(self, df: pd.DataFrame) -> None:
+        for name, col in (("id_col", self.id_col), ("time_col", self.time_col)):
+            if col is not None and col not in df.columns:
+                raise ValueError(f"Imputer: {name} {col!r} not found in DataFrame")
 
     def fit_transform(self, df: pd.DataFrame) -> pd.DataFrame:
         """

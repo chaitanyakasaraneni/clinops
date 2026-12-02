@@ -169,9 +169,11 @@ class CohortAligner:
         Identifier shared by ``events_df`` and ``anchor_df``. Use a patient
         id for one anchor per patient or a stay id for one anchor per stay.
     max_hours_before:
-        Include data up to this many hours before the anchor event.
+        Include data up to this many hours before the anchor event. A negative
+        value starts the window after the anchor.
     max_hours_after:
-        Include data up to this many hours after the anchor event.
+        Include data up to this many hours after the anchor event. The window
+        must not be empty: ``max_hours_after >= -max_hours_before``.
     time_col:
         Event timestamp column in ``events_df``.
 
@@ -223,6 +225,11 @@ class CohortAligner:
         max_hours_after: float = 48.0,
         time_col: str = "charttime",
     ) -> None:
+        if max_hours_after < -max_hours_before:
+            raise ValueError(
+                f"Empty alignment window: from {-max_hours_before:g}h to "
+                f"{max_hours_after:g}h around the anchor."
+            )
         self.anchor_col = anchor_col
         self.id_col = id_col
         self.max_hours_before = max_hours_before
