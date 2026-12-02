@@ -18,7 +18,7 @@ tbl = MimicTableLoader("/data/mimic-iv-2.2")
 
 ```python
 # ICU chartevents — charttime parsed as datetime automatically
-charts = tbl.chartevents(subject_ids=[10000032, 10000980])
+charts = tbl.chartevents(subject_ids=[10000032, 10001217])
 
 # Lab results
 labs = tbl.labevents(subject_ids=[10000032], with_ref_range=True)
@@ -58,13 +58,14 @@ from clinops.ingest import MimicLoader
 
 loader = MimicLoader("/data/mimic-iv-2.2")
 
+# Dates are shifted per patient, so a time range is usually per patient
 charts = loader.chartevents(
-    subject_ids=[10000032, 10000980],
-    start_time="2150-01-01",
-    end_time="2150-01-10",
+    subject_ids=[10000032],
+    start_time="2180-07-23",
+    end_time="2180-07-24",
 )
-labs   = loader.labevents(subject_ids=[10000032, 10000980])
-stays  = loader.icustays(subject_ids=[10000032, 10000980])
+labs   = loader.labevents(subject_ids=[10000032, 10001217])
+stays  = loader.icustays(subject_ids=[10000032, 10001217])
 ```
 
 Large CSV tables (`chartevents`, `labevents`) are read in chunks when `chunk_size` is set. Your filters are applied to each chunk as it is read, so only matching rows are kept in memory. Chunking only saves memory when you filter; loading a whole table still holds the whole table in memory.
@@ -72,7 +73,7 @@ Large CSV tables (`chartevents`, `labevents`) are read in chunks when `chunk_siz
 ```python
 loader = MimicLoader("/data/mimic-iv-2.2", chunk_size=100_000)
 # Reads 100k rows at a time and keeps only these patients' heart rate rows
-charts = loader.chartevents(subject_ids=[10000032, 10000980], item_ids=[220045])
+charts = loader.chartevents(subject_ids=[10000032, 10001217], item_ids=[220045])
 ```
 
 ---

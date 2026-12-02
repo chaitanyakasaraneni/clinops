@@ -152,7 +152,7 @@ from clinops.ingest import MimicTableLoader
 tbl = MimicTableLoader("/data/mimic-iv-2.2", chunk_size=1_000_000)
 
 # ICU vitals — charttime parsed as datetime automatically
-charts = tbl.chartevents(subject_ids=[10000032, 10000980])
+charts = tbl.chartevents(subject_ids=[10000032, 10001217])
 
 # Lab results — reference range columns dropped by default (sparse in most exports)
 labs = tbl.labevents(subject_ids=[10000032], with_ref_range=True)
@@ -189,13 +189,14 @@ from clinops.ingest import MimicLoader
 
 loader = MimicLoader("/data/mimic-iv-2.2")
 
+# Dates are shifted per patient, so a time range is usually per patient
 charts = loader.chartevents(
-    subject_ids=[10000032, 10000980],
-    start_time="2150-01-01",
-    end_time="2150-01-10",
+    subject_ids=[10000032],
+    start_time="2180-07-23",
+    end_time="2180-07-24",
 )
-labs  = loader.labevents(subject_ids=[10000032, 10000980])
-stays = loader.icustays(subject_ids=[10000032, 10000980])
+labs  = loader.labevents(subject_ids=[10000032, 10001217])
+stays = loader.icustays(subject_ids=[10000032, 10001217])
 ```
 
 ### Load eICU-CRD (multi-centre external validation)
@@ -346,8 +347,10 @@ windower = TemporalWindower(
     min_observations=3,
 )
 
+# vitals: one column per vital sign, e.g. chartevents pivoted on itemid
+# (see Getting started); for chartevents as loaded, use item_col below
 windows = windower.fit_transform(
-    df=charts,
+    df=vitals,
     id_col="subject_id",
     time_col="charttime",
     feature_cols=["heart_rate", "spo2", "resp_rate", "map"],
@@ -431,14 +434,24 @@ memorises patient-specific patterns rather than generalising.
 from clinops.split import TemporalSplitter
 
 result = TemporalSplitter(cutoff="2155-01-01", time_col="charttime").split(df)
-# or auto-compute cutoff from the data:
-result = TemporalSplitter(train_frac=0.8, time_col="charttime").split(df)
-
 print(result.summary())
 # Train: 38,400 rows (80.0%)
 # Test:   9,600 rows (20.0%)
 # cutoff: 2155-01-01 00:00:00
+# ...
+
+# Or place the cutoff 80% of the way through the data's time range
+result = TemporalSplitter(train_frac=0.8, time_col="charttime").split(df)
 ```
+
+`train_frac` is a fraction of the time range, not of the rows: the cutoff is placed
+that far between the earliest and latest time, so the share of rows in train
+depends on how the data are spread over time.
+
+MIMIC shifts every patient's dates by a different random offset, so a calendar
+cutoff across patients does not separate real time periods. For a temporal
+validation on MIMIC-IV, split on `anchor_year_group` from `patients` (the real
+three-year range of each patient's stay) instead.
 
 ### Patient-level split — no leakage across admissions
 

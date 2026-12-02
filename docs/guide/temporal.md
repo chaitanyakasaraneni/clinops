@@ -13,8 +13,9 @@ from clinops.temporal import TemporalWindower
 
 windower = TemporalWindower(window_hours=24, step_hours=6)
 
+# vitals: one column per vital sign (chartevents pivoted on itemid)
 windows = windower.fit_transform(
-    df=charts,
+    df=vitals,
     id_col="subject_id",
     time_col="charttime",
     feature_cols=["heart_rate", "spo2", "resp_rate", "map"],
@@ -38,7 +39,7 @@ windows = windower.fit_transform(
 
 ### Minimum observations
 
-Skip sparse windows with fewer than `min_observations` non-null measurements:
+Skip sparse windows with fewer than `min_observations` input rows (measurement times):
 
 ```python
 windower = TemporalWindower(
