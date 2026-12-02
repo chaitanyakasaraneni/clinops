@@ -274,3 +274,24 @@ class TestDataQualityChecker:
     def test_fit_returns_self(self):
         checker = DataQualityChecker()
         assert checker.fit(make_df()) is checker
+
+
+class TestConfigValidation:
+    @pytest.mark.parametrize(("medium", "high"), [(0.5, 0.1), (0, 0.2), (-0.1, 0.2)])
+    def test_drift_thresholds_must_be_ordered_and_positive(self, medium, high):
+        with pytest.raises(ValueError, match="PSI thresholds"):
+            DistributionDriftDetector(psi_threshold_medium=medium, psi_threshold_high=high)
+
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [
+            ({"max_null_rate": 5}, "max_null_rate"),
+            ({"max_null_rate": -0.1}, "max_null_rate"),
+            ({"min_rows": -1}, "min_rows must be non-negative"),
+            ({"max_rows": -1}, "max_rows must be non-negative"),
+            ({"min_rows": 10, "max_rows": 5}, "greater than max_rows"),
+        ],
+    )
+    def test_quality_checker_rejects_impossible_settings(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            DataQualityChecker(**kwargs)

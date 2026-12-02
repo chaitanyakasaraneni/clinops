@@ -262,6 +262,11 @@ class DistributionDriftDetector:
     ) -> None:
         if n_bins < 2:
             raise ValueError(f"n_bins must be >= 2, got {n_bins}")
+        if not 0 < psi_threshold_medium <= psi_threshold_high:
+            raise ValueError(
+                "PSI thresholds must satisfy 0 < psi_threshold_medium <= psi_threshold_high, "
+                f"got {psi_threshold_medium} and {psi_threshold_high}"
+            )
         self.n_bins = n_bins
         self.psi_threshold_medium = psi_threshold_medium
         self.psi_threshold_high = psi_threshold_high

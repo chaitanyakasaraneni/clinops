@@ -42,6 +42,12 @@ class BoundSpec:
     unit: str = ""
     description: str = ""
 
+    def __post_init__(self) -> None:
+        if self.low > self.high:
+            raise ValueError(
+                f"BoundSpec {self.col!r}: low ({self.low}) is greater than high ({self.high})"
+            )
+
 
 # -----------------------------------------------------------------------
 # Plausibility bounds (chosen by the clinops authors; see module docstring)
