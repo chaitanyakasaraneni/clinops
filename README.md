@@ -41,7 +41,7 @@ multi-cloud environments.
 |---|---|
 | `clinops.ingest` | Loaders for MIMIC-IV, MIMIC-III, eICU-CRD, FHIR R4, and flat CSV/Parquet with schema validation. Includes `MimicTableLoader` (pre-built MIMIC schemas) and `EicuTableLoader` (offset-based multi-centre ICU feature/label/sequence builder). |
 | `clinops.temporal` | Sliding/tumbling windows, gap-aware imputation, lag features, cohort alignment |
-| `clinops.preprocess` | Outlier clipping with physiological bounds, unit normalization (mg/dL ↔ mmol/L etc.), ICD-9→10 mapping |
+| `clinops.preprocess` | Outlier clipping with plausibility bounds, unit normalization (mg/dL ↔ mmol/L etc.), ICD-9→10 mapping |
 | `clinops.split` | Temporal, patient-level, and stratified patient train/test splitting |
 | `clinops.monitor` | Distribution drift detection (PSI, KS) and data quality checks (null rates, schema and dtype drift, row count anomalies) |
 | `clinops.orchestrate` | Pipeline artifact storage on GCS/S3 and AWS Step Functions pipeline definition and execution (optional `gcp`/`aws` extras) |
@@ -571,7 +571,7 @@ Citation metadata is in [`CITATION.cff`](CITATION.cff); GitHub's **Cite this rep
   title   = {clinops: Clinical ML Pipeline Toolkit},
   year    = {2026},
   url     = {https://github.com/chaitanyakasaraneni/clinops},
-  version = {0.6.1}
+  version = {0.7.0}
 }
 ```
 

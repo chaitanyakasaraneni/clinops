@@ -1,9 +1,71 @@
 # Changelog
 
-## 0.7.0 (unreleased)
+## 0.7.0 (2026-12-02)
 
 Addresses the second round of [pyOpenSci review](https://github.com/pyOpenSci/software-submission/issues/362)
-feedback.
+feedback. Several changes alter results or reject input that 0.6.1 accepted; they
+are listed first.
+
+### Behavior changes
+
+- **eICU `vasopressor_flag` comes from charted infusions.** It now marks hours with
+  a vasopressor infusion charted at a rate above zero in `infusionDrug` (a rate holds
+  until the drug's next charting, for at most 4 hours). Stays at hospitals that chart
+  no infusions fall back to `medication` orders, matched by name or by a drug code
+  that only ever carries vasopressor names, skipping cancelled, PRN, one-time, and
+  non-systemic orders. On the eICU-CRD demo cohort, 151 stays have a vasopressor hour
+  instead of 79. Set `EicuCohortConfig(vasopressor_source="medication_name")` to
+  reproduce 0.6.1.
+- **Unfitted `Imputer(MEAN/MEDIAN)` raises.** `transform()` without `fit()` raises
+  `RuntimeError` instead of computing the statistic from the data being imputed.
+  `fit_transform()` remains for training data. ([#41](https://github.com/chaitanyakasaraneni/clinops/issues/41))
+- **`TemporalWindower` rejects `BACKWARD_FILL` and `LINEAR`,** which fill a window
+  from later windows. `Imputer` still accepts them for retrospective work and warns.
+  ([#41](https://github.com/chaitanyakasaraneni/clinops/issues/41))
+- **`TemporalWindower` validates its inputs.** `step_hours <= 0` looped forever;
+  `window_hours <= 0` and `min_observations < 1` returned nothing; an unknown
+  aggregation name such as `"p95"` silently used the mean. All raise `ValueError`.
+  A missing id, time, or label column raises, and `feature_cols` with
+  `item_col`/`value_col` raises instead of being ignored.
+- **The windower's default features leave out `label_col`.** With `label_col` set
+  and no `feature_cols`, the numeric label was averaged into the features. Default
+  features are now every numeric column except `id_col`, `time_col`, and
+  `label_col`; listing `label_col` in `feature_cols` raises.
+- **`Imputer` checks its columns.** An `id_col` or `time_col` missing from the frame
+  was ignored, so values were filled from one patient into the next; it now raises
+  `ValueError`. Negative `max_gap_hours` raises.
+- **`LagFeatureBuilder` lags and rolling windows must be positive.** A lag of 0 or
+  below copied the current or a later value into the row. `lags=[]` now means no
+  lags and `feature_cols=[]` no features, instead of the defaults. ([#40](https://github.com/chaitanyakasaraneni/clinops/issues/40))
+- **`TemporalSplitter`** requires `0 < train_frac < 1` whether or not a cutoff is
+  given, and raises if the cutoff leaves either split empty. A numeric time column
+  (e.g. eICU minute offsets) is compared as numbers; a numeric cutoff on a datetime
+  column, or a string cutoff on a numeric one, raises `TypeError`. ([#39](https://github.com/chaitanyakasaraneni/clinops/issues/39))
+- **Rows with a missing id or time are left out** of `PatientSplitter`,
+  `GroupedPatientSplitter`, and `TemporalSplitter` splits with a warning. The patient
+  splitters had put every missing-id row into one pseudo-patient.
+- **`MimicLoaderConfig` is a pydantic model** like the other configs, so it takes
+  keyword arguments only, and `chunk_size <= 0` raises. ([#35](https://github.com/chaitanyakasaraneni/clinops/issues/35))
+- **Unit conversion factors** for calcium, phosphate, and weight changed by 0.0021%
+  or less, so that every conversion and its inverse round-trip exactly. ([#36](https://github.com/chaitanyakasaraneni/clinops/issues/36))
+- **Impossible settings raise `ValueError`:** a `BoundSpec` with `low > high`, a
+  `CohortAligner` window that is empty, PSI thresholds that are not positive or are out of
+  order in `DistributionDriftDetector`, and `DataQualityChecker` with `max_null_rate` outside
+  [0, 1], negative row limits, or `min_rows > max_rows`.
+- **`EicuCohortConfig.random_state` is deprecated.** It was never used; setting it
+  emits a `DeprecationWarning`. ([#32](https://github.com/chaitanyakasaraneni/clinops/issues/32))
+- **The `fhir` extra is empty.** The FHIR loader never needed `fhir.resources`;
+  `pip install clinops[fhir]` still works.
+
+### Added
+
+- `EicuLoader.load_infusion_drug()`. eICU table files are found case-insensitively
+  (the demo ships `infusiondrug`, the full release `infusionDrug`).
+- `LagFeatureBuilder(time_col=...)`, so it can order rows that do not come from
+  `TemporalWindower`. ([#40](https://github.com/chaitanyakasaraneni/clinops/issues/40))
+- `random_state=None` in the patient splitters gives a different split on each run.
+- `FHIRLoader.patients()` returns a `deceased_time` column.
+- The package ships `py.typed`, so type checkers use its annotations.
 
 ### Fixed
 
@@ -36,6 +98,23 @@ feedback.
   `clinops-old/...` (as `-old/...`), and `list_artifacts("features")` no longer
   includes `features-old/...`. A store prefix with a leading slash now lists the
   artifacts it uploaded.
+- `FHIRLoader`: references written `urn:uuid:<id>` (as in Synthea bundles) now
+  match `Patient.id`; `deceasedDateTime` marks a patient deceased; blood pressure and
+  other component Observations give one row per component instead of a `None` value;
+  `effective_time` falls back to `effectivePeriod.start`.
+- `TemporalWindower` keeps `label_col` with long-format input (the pivot dropped it),
+  logs feature columns missing from the input (they stay all NaN), and returns the
+  expected columns when no window fits, logging which subjects were too short.
+- `ICDMapper`: a duplicate built-in mapping is removed (62 mappings), and
+  `mappings=[]` means no mappings instead of the built-in table. `chapter()` no
+  longer crashes on unmapped codes, and `harmonize()` warns how many codes had no
+  mapping.
+- `DistributionDriftDetector`: `columns=[]` monitors nothing instead of every column,
+  and a detector fitted on data with no usable columns no longer reports that `fit()`
+  was never called.
+- `MimicTableLoader.summary()` reads Parquet tables instead of failing.
+- eICU: the DNR exclusion log line uses the configured `dnr_window_hours`.
+  ([#38](https://github.com/chaitanyakasaraneni/clinops/issues/38))
 
 ### Documentation
 
@@ -59,7 +138,40 @@ feedback.
 - The getting-started walkthrough runs as written: it pivots `chartevents` to one
   column per vital before clipping, aligns each ICU stay to its own admission,
   windows per stay, attaches the outcome per admission, and splits by patient.
-  CI executes it on a synthetic MIMIC-IV copy with readmitted patients.
+  CI executes it on a synthetic MIMIC-IV copy with readmitted patients, and it runs
+  unchanged on the open MIMIC-IV demo. The docs home page quickstart is also run in CI.
+- README and guide examples were run on the MIMIC-IV and eICU-CRD demos and fixed
+  where they failed: wide-format examples were given long-format input, and a time
+  filter used dates no patient has. The temporal guide now runs top to bottom.
+  Examples for FHIR, MIMIC-III, and flat files still need your own data.
+- Imputation: `BACKWARD_FILL` and `LINEAR` are documented as retrospective only, with
+  a "Fit on training data" section; the unsupported per-cohort `MEAN` claim is gone.
+  ([#41](https://github.com/chaitanyakasaraneni/clinops/issues/41))
+- `TemporalSplitter`: `train_frac` is a fraction of the time range, not of the rows.
+  The split guide notes that MIMIC shifts dates per patient, so calendar cutoffs
+  across patients do not separate real time periods (use `anchor_year_group`).
+- Random seeds: the splitters' docs explain the fixed default of 42 and how to get an
+  independent split. ([#32](https://github.com/chaitanyakasaraneni/clinops/issues/32))
+- Unit conversions: the module docs explain when to use the convenience functions
+  versus `UnitNormalizer`, and where each factor comes from.
+  ([#36](https://github.com/chaitanyakasaraneni/clinops/issues/36))
+- Every loader method documents all its parameters (eICU and MIMIC), and
+  `extra_filter` is typed. ([#33](https://github.com/chaitanyakasaraneni/clinops/issues/33),
+  [#34](https://github.com/chaitanyakasaraneni/clinops/issues/34))
+- Memory: chunked reads hold only the matching rows when you filter; unfiltered
+  loads return the whole table, and Parquet files are read whole.
+- The README links installation from the top, and explains PhysioNet data access,
+  the open demos, and cloud credentials for `clinops.orchestrate`.
+- The ICU mortality notebook passes `feature_cols`, so outcome lags no longer leak
+  into its features.
+
+### Packaging and tooling
+
+- The configured line length is 99 characters, the most PEP 8 allows for a project
+  that opts into longer lines (its default is 79). CI lints and format-checks the
+  whole repository, notebooks included.
+- Unused dependencies are removed (`fhir.resources`, the BigQuery client), as is the
+  stale `poetry.lock`.
 
 ## 0.6.1
 

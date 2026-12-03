@@ -2,7 +2,7 @@
 clinops.preprocess — Clinical data preprocessing utilities.
 
 Handles the gap between raw ingested data and ML-ready features:
-outlier detection and clipping using physiologically-grounded bounds,
+outlier detection and clipping using plausibility bounds,
 clinical unit normalization (mg/dL ↔ mmol/L, °F ↔ °C, etc.), and
 ICD-9 to ICD-10 code mapping for multi-site compatibility.
 
