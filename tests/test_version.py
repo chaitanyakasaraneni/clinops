@@ -16,12 +16,22 @@ def test_version_fallback_when_not_installed(monkeypatch):
     def not_installed(name):
         raise importlib.metadata.PackageNotFoundError(name)
 
+    expected = tomllib.loads(PYPROJECT.read_text())["project"]["version"]
     monkeypatch.setattr(importlib.metadata, "version", not_installed)
     try:
         importlib.reload(clinops)
-        expected = tomllib.loads(PYPROJECT.read_text())["project"]["version"]
         assert clinops.__version__ == f"{expected}-dev"
     finally:
         monkeypatch.undo()
         importlib.reload(clinops)
-    assert not clinops.__version__.endswith("-dev")
+
+
+def test_version_matches_installed_metadata():
+    # Installed: the version comes from the package metadata.
+    # Uninstalled checkout: it is the fallback tested above.
+    try:
+        installed = importlib.metadata.version("clinops")
+    except importlib.metadata.PackageNotFoundError:
+        installed = None
+    expected = tomllib.loads(PYPROJECT.read_text())["project"]["version"]
+    assert clinops.__version__ == (installed or f"{expected}-dev")
