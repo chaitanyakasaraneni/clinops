@@ -13,8 +13,9 @@ Two classes are provided:
     DataFrames straight from the CSV files. Large tables (``vitalPeriodic``,
     ``nurseCharting``, ``lab``, ``medication``, ``vitalAperiodic``) are read in
     chunks, and the stay and row filters are applied to each chunk, so only
-    the matching rows are held in memory. The result itself is in memory, so a
-    large cohort still needs memory for its rows. Parquet files are read whole,
+    the matching rows are held in memory. Without a filter every row matches,
+    so the whole table is returned in memory, and a large cohort still needs
+    memory for all of its rows. Parquet files are read whole,
     not in chunks.
 
 ``EicuTableLoader``

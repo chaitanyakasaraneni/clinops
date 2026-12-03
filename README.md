@@ -147,8 +147,8 @@ No `ColumnSpec` definitions, no schema boilerplate.
 ```python
 from clinops.ingest import MimicTableLoader
 
-# chunk_size streams chartevents/labevents and filters each chunk,
-# so only the matching rows of the multi-GB tables are held in memory
+# chunk_size streams chartevents/labevents and filters each chunk, so with a
+# filter (subject_ids, item_ids, ...) only the matching rows are held in memory
 tbl = MimicTableLoader("/data/mimic-iv-2.2", chunk_size=1_000_000)
 
 # ICU vitals — charttime parsed as datetime automatically
@@ -227,8 +227,9 @@ split = GroupedPatientSplitter(
 ```
 
 Large CSV tables (`vitalPeriodic`, `nurseCharting`, `lab`, …) are read in chunks and
-filtered by stay as they are read, so the 6–11 GB files are never held in memory whole;
-only the rows for the requested stays are. Parquet files are read whole.
+filtered by stay as they are read. When you pass stay ids (as `EicuTableLoader` does for
+its cohort), only those stays' rows are held in memory. Without a filter, every row is
+kept, so the result is the whole 6–11 GB table. Parquet files are read whole.
 
 ### Load FHIR R4 resources
 
