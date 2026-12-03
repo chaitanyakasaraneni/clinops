@@ -1,6 +1,6 @@
 # Preprocess
 
-`clinops.preprocess` handles the gap between raw ingested data and ML-ready features: physiological outlier clipping, clinical unit normalization, and ICD code harmonization.
+`clinops.preprocess` handles the gap between raw ingested data and ML-ready features: plausibility-bound outlier clipping, clinical unit normalization, and ICD code harmonization.
 
 ---
 

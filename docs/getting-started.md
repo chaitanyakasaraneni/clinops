@@ -90,7 +90,7 @@ vitals = (
     .rename_axis(columns=None)
 )
 
-# Clip values outside physiological bounds (heart_rate, spo2, resp_rate, map, ...)
+# Clip values outside the plausibility bounds (heart_rate, spo2, resp_rate, map, ...)
 vitals = ClinicalOutlierClipper(action="clip").fit_transform(vitals)
 ```
 
