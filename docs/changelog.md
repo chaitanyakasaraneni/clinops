@@ -166,8 +166,9 @@ are listed first.
 
 ### Packaging and tooling
 
-- Lines are limited to 99 characters (the PEP 8 limit), and CI lints and
-  format-checks the whole repository, notebooks included.
+- The configured line length is 99 characters, the most PEP 8 allows for a project
+  that opts into longer lines (its default is 79). CI lints and format-checks the
+  whole repository, notebooks included.
 - Unused dependencies are removed (`fhir.resources`, the BigQuery client), as is the
   stale `poetry.lock`.
 
