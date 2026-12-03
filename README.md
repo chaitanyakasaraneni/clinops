@@ -347,8 +347,17 @@ windower = TemporalWindower(
     min_observations=3,
 )
 
-# vitals: one column per vital sign, e.g. chartevents pivoted on itemid
-# (see Getting started); for chartevents as loaded, use item_col below
+# charts: chartevents from MimicTableLoader above.
+# One column per vital sign: pivot chartevents (one row per measurement)
+VITALS = {220045: "heart_rate", 220277: "spo2", 220210: "resp_rate", 220052: "map", 220181: "map"}
+vitals = (
+    charts[charts["itemid"].isin(VITALS)]
+    .assign(vital=lambda d: d["itemid"].map(VITALS))
+    .pivot_table(index=["subject_id", "stay_id", "charttime"], columns="vital", values="valuenum")
+    .reset_index()
+    .rename_axis(columns=None)
+)
+
 windows = windower.fit_transform(
     df=vitals,
     id_col="subject_id",

@@ -9,11 +9,23 @@
 Extracts sliding or tumbling feature windows from a longitudinal DataFrame.
 
 ```python
+from clinops.ingest import MimicTableLoader
 from clinops.temporal import TemporalWindower
 
-windower = TemporalWindower(window_hours=24, step_hours=6)
+tbl = MimicTableLoader("/data/mimic-iv-2.2")
+charts = tbl.chartevents(subject_ids=[10000032, 10001217])
 
-# vitals: one column per vital sign (chartevents pivoted on itemid)
+# One column per vital sign: pivot chartevents (one row per measurement)
+VITALS = {220045: "heart_rate", 220277: "spo2", 220210: "resp_rate", 220052: "map", 220181: "map"}
+vitals = (
+    charts[charts["itemid"].isin(VITALS)]
+    .assign(vital=lambda d: d["itemid"].map(VITALS))
+    .pivot_table(index=["subject_id", "stay_id", "charttime"], columns="vital", values="valuenum")
+    .reset_index()
+    .rename_axis(columns=None)
+)
+
+windower = TemporalWindower(window_hours=24, step_hours=6)
 windows = windower.fit_transform(
     df=vitals,
     id_col="subject_id",
@@ -59,7 +71,12 @@ Gap-aware imputation for clinical time-series. When `id_col` is provided, `FORWA
     Without `id_col`, the whole DataFrame is treated as one series. On a table with several patients, fill and interpolation would carry values from one patient into the next.
 
 ```python
+from clinops.split import PatientSplitter
 from clinops.temporal import Imputer, ImputationStrategy
+
+# Split windows by patient first, so fill statistics come from training data only
+split = PatientSplitter(id_col="subject_id", test_size=0.5).split(windows)
+train_windows, test_windows = split.train, split.test
 
 imputer = Imputer(
     ImputationStrategy.FORWARD_FILL,
@@ -149,6 +166,7 @@ Align a cohort's event time-series to a common reference event (e.g. ICU admissi
 ```python
 from clinops.temporal import CohortAligner
 
+stays = tbl.icustays(subject_ids=[10000032, 10001217])
 aligned = CohortAligner(
     anchor_col="intime",
     id_col="stay_id",
