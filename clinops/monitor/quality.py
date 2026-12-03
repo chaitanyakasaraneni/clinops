@@ -11,6 +11,7 @@ production-oriented checks that can be run at pipeline ingestion time.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
 
@@ -301,8 +302,9 @@ class DataQualityChecker:
                         )
                     )
 
-        n_errors = len([i for i in issues if i.severity == "error"])
-        n_warnings = len([i for i in issues if i.severity == "warning"])
+        severities = Counter(i.severity for i in issues)
+        n_errors = severities["error"]
+        n_warnings = severities["warning"]
         status = "FAILED" if n_errors else "PASSED"
         logger.info(
             f"DataQualityChecker [{status}]: "

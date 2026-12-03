@@ -27,6 +27,7 @@ Working paper, Western Michigan University.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -148,7 +149,7 @@ class DriftReport:
         return self._count(DriftSeverity.HIGH)
 
     def _count(self, severity: DriftSeverity) -> int:
-        return len([r for r in self.results if r.severity == severity])
+        return Counter(r.severity for r in self.results)[severity]
 
     def drifted_columns(self, min_severity: DriftSeverity = DriftSeverity.MEDIUM) -> list[str]:
         """
