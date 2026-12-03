@@ -14,8 +14,8 @@ Two classes are provided:
     ``nurseCharting``, ``lab``, ``medication``, ``vitalAperiodic``) are read in
     chunks, and the stay and row filters are applied to each chunk, so only
     the matching rows are held in memory. The result itself is in memory, so a
-    large cohort still needs memory for its rows. Parquet files are read whole
-    (only the needed columns).
+    large cohort still needs memory for its rows. Parquet files are read whole,
+    not in chunks.
 
 ``EicuTableLoader``
     High-level builder that turns the raw tables into the ICHI-compatible
@@ -185,7 +185,7 @@ class EicuLoader:
     minimal required-column check. Large CSV tables are read in chunks; an
     optional ``patient_unit_stay_ids`` filter is applied to each chunk, so a
     cohort subset holds only its own rows in memory, never the full table.
-    Parquet files are read whole (only the needed columns).
+    Parquet files are read whole, not in chunks.
 
     Parameters
     ----------
