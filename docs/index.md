@@ -15,7 +15,7 @@ Every healthcare AI project starts with the same two weeks of plumbing: loading 
 
 | Module | What it does |
 |---|---|
-| [`clinops.ingest`](guide/ingest.md) | Loaders for MIMIC-IV, MIMIC-III, FHIR R4, and flat CSV/Parquet with schema validation |
+| [`clinops.ingest`](guide/ingest.md) | Loaders for MIMIC-IV, MIMIC-III, eICU-CRD, FHIR R4, and flat CSV/Parquet with schema validation |
 | [`clinops.preprocess`](guide/preprocess.md) | Outlier clipping with plausibility bounds, unit normalization, ICD-9→10 mapping |
 | [`clinops.temporal`](guide/temporal.md) | Sliding/tumbling windows, gap-aware imputation, lag features, cohort alignment |
 | [`clinops.split`](guide/split.md) | Temporal, patient-level, and stratified patient train/test splitting |

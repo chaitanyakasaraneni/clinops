@@ -46,11 +46,11 @@ are listed first.
   splitters had put every missing-id row into one pseudo-patient.
 - **`MimicLoaderConfig` is a pydantic model** like the other configs, so it takes
   keyword arguments only, and `chunk_size <= 0` raises. ([#35](https://github.com/chaitanyakasaraneni/clinops/issues/35))
-- **Unit conversion factors** for calcium, phosphate, and weight changed by at most
-  0.002% so that every conversion and its inverse round-trip exactly. ([#36](https://github.com/chaitanyakasaraneni/clinops/issues/36))
+- **Unit conversion factors** for calcium, phosphate, and weight changed by 0.0021%
+  or less, so that every conversion and its inverse round-trip exactly. ([#36](https://github.com/chaitanyakasaraneni/clinops/issues/36))
 - **Impossible settings raise `ValueError`:** a `BoundSpec` with `low > high`, a
-  `CohortAligner` window that is empty, PSI thresholds out of order in
-  `DistributionDriftDetector`, and `DataQualityChecker` with `max_null_rate` outside
+  `CohortAligner` window that is empty, PSI thresholds that are not positive or are out of
+  order in `DistributionDriftDetector`, and `DataQualityChecker` with `max_null_rate` outside
   [0, 1], negative row limits, or `min_rows > max_rows`.
 - **`EicuCohortConfig.random_state` is deprecated.** It was never used; setting it
   emits a `DeprecationWarning`. ([#32](https://github.com/chaitanyakasaraneni/clinops/issues/32))
@@ -110,10 +110,9 @@ are listed first.
   longer crashes on unmapped codes, and `harmonize()` warns how many codes had no
   mapping.
 - `DistributionDriftDetector`: `columns=[]` monitors nothing instead of every column,
-  and `detect()` reports an unfitted detector correctly.
+  and a detector fitted on data with no usable columns no longer reports that `fit()`
+  was never called.
 - `MimicTableLoader.summary()` reads Parquet tables instead of failing.
-- `PatientSplitter` and `GroupedPatientSplitter` raise if a patient ends up in two
-  folds (the grouped check is now tested).
 - eICU: the DNR exclusion log line uses the configured `dnr_window_hours`.
   ([#38](https://github.com/chaitanyakasaraneni/clinops/issues/38))
 
@@ -141,8 +140,10 @@ are listed first.
   windows per stay, attaches the outcome per admission, and splits by patient.
   CI executes it on a synthetic MIMIC-IV copy with readmitted patients, and it runs
   unchanged on the open MIMIC-IV demo. The docs home page quickstart is also run in CI.
-- Every README and guide example runs as written; the temporal guide runs top to
-  bottom.
+- README and guide examples were run on the MIMIC-IV and eICU-CRD demos and fixed
+  where they failed: wide-format examples were given long-format input, and a time
+  filter used dates no patient has. The temporal guide now runs top to bottom.
+  Examples for FHIR, MIMIC-III, and flat files still need your own data.
 - Imputation: `BACKWARD_FILL` and `LINEAR` are documented as retrospective only, with
   a "Fit on training data" section; the unsupported per-cohort `MEAN` claim is gone.
   ([#41](https://github.com/chaitanyakasaraneni/clinops/issues/41))
