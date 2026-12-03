@@ -11,6 +11,7 @@ production-oriented checks that can be run at pipeline ingestion time.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
 
@@ -184,6 +185,13 @@ class DataQualityChecker:
         min_rows: int | None = None,
         max_rows: int | None = None,
     ) -> None:
+        if not 0 <= max_null_rate <= 1:
+            raise ValueError(f"max_null_rate must be between 0 and 1, got {max_null_rate}")
+        for name, value in (("min_rows", min_rows), ("max_rows", max_rows)):
+            if value is not None and value < 0:
+                raise ValueError(f"{name} must be non-negative, got {value}")
+        if min_rows is not None and max_rows is not None and min_rows > max_rows:
+            raise ValueError(f"min_rows ({min_rows}) is greater than max_rows ({max_rows})")
         self.max_null_rate = max_null_rate
         self.required_columns: list[str] = required_columns or []
         self.expected_dtypes: dict[str, str] = expected_dtypes or {}
@@ -294,8 +302,9 @@ class DataQualityChecker:
                         )
                     )
 
-        n_errors = sum(1 for i in issues if i.severity == "error")
-        n_warnings = sum(1 for i in issues if i.severity == "warning")
+        severities = Counter(i.severity for i in issues)
+        n_errors = severities["error"]
+        n_warnings = severities["warning"]
         status = "FAILED" if n_errors else "PASSED"
         logger.info(
             f"DataQualityChecker [{status}]: "

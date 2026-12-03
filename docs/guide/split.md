@@ -16,20 +16,23 @@ from clinops.split import TemporalSplitter
 
 # Explicit cutoff
 result = TemporalSplitter(cutoff="2155-01-01", time_col="charttime").split(df)
-
-# Auto-compute cutoff from the data
-result = TemporalSplitter(train_frac=0.8, time_col="charttime").split(df)
-
 print(result.summary())
 # Train: 38,400 rows (80.0%)
 # Test:   9,600 rows (20.0%)
 # cutoff: 2155-01-01 00:00:00
+# ...
+
+# Or place the cutoff 80% of the way through the data's time range
+result = TemporalSplitter(train_frac=0.8, time_col="charttime").split(df)
 
 train_df = result.train
 test_df  = result.test
 ```
 
-`train_frac` must be strictly between 0 and 1, and a cutoff that leaves either split empty raises `ValueError`. A numeric `time_col`, such as eICU's minute offsets from ICU admission, is compared as numbers, so pass a numeric `cutoff` (for example `TemporalSplitter(cutoff=24 * 60, time_col="offset")`). Rows with a missing time are left out of both splits, with a warning; the patient splitters treat rows with a missing id the same way.
+`train_frac` is a fraction of the time range, not of the rows: the cutoff is placed that far between the earliest and latest time, so the share of rows in train depends on how the data are spread over time. `train_frac` must be strictly between 0 and 1, and a cutoff that leaves either split empty raises `ValueError`. A numeric `time_col`, such as eICU's minute offsets from ICU admission, is compared as numbers, so pass a numeric `cutoff` (for example `TemporalSplitter(cutoff=24 * 60, time_col="offset")`). Rows with a missing time are left out of both splits, with a warning; the patient splitters treat rows with a missing id the same way.
+
+!!! warning "MIMIC dates are shifted per patient"
+    MIMIC shifts every patient's dates by a different random offset, so a calendar cutoff across patients does not separate real time periods. For a temporal validation on MIMIC-IV, split on `anchor_year_group` from `patients` (the real three-year range of each patient's stay) instead.
 
 ### Random seeds
 

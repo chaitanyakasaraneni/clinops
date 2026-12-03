@@ -27,6 +27,7 @@ Working paper, Western Michigan University.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -135,17 +136,20 @@ class DriftReport:
     @property
     def n_low(self) -> int:
         """Number of columns with LOW severity drift."""
-        return sum(1 for r in self.results if r.severity == DriftSeverity.LOW)
+        return self._count(DriftSeverity.LOW)
 
     @property
     def n_medium(self) -> int:
         """Number of columns with MEDIUM severity drift."""
-        return sum(1 for r in self.results if r.severity == DriftSeverity.MEDIUM)
+        return self._count(DriftSeverity.MEDIUM)
 
     @property
     def n_high(self) -> int:
         """Number of columns with HIGH severity drift."""
-        return sum(1 for r in self.results if r.severity == DriftSeverity.HIGH)
+        return self._count(DriftSeverity.HIGH)
+
+    def _count(self, severity: DriftSeverity) -> int:
+        return Counter(r.severity for r in self.results)[severity]
 
     def drifted_columns(self, min_severity: DriftSeverity = DriftSeverity.MEDIUM) -> list[str]:
         """
@@ -259,6 +263,11 @@ class DistributionDriftDetector:
     ) -> None:
         if n_bins < 2:
             raise ValueError(f"n_bins must be >= 2, got {n_bins}")
+        if not 0 < psi_threshold_medium <= psi_threshold_high:
+            raise ValueError(
+                "PSI thresholds must satisfy 0 < psi_threshold_medium <= psi_threshold_high, "
+                f"got {psi_threshold_medium} and {psi_threshold_high}"
+            )
         self.n_bins = n_bins
         self.psi_threshold_medium = psi_threshold_medium
         self.psi_threshold_high = psi_threshold_high

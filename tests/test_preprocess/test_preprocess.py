@@ -456,3 +456,9 @@ class TestConversionRegistry:
         ]
         for fn, key in pairs:
             pd.testing.assert_series_equal(fn(s), UNIT_CONVERSIONS[key].convert(s))
+
+
+def test_boundspec_low_above_high_raises():
+    # Inverted bounds used to clip every value into a nonsense range.
+    with pytest.raises(ValueError, match="low .* is greater than high"):
+        BoundSpec("heart_rate", 300, 0, "bpm")

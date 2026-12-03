@@ -1,9 +1,9 @@
 """
 FHIR R4 resource loader.
 
-Loads Patient, Observation, Condition, and MedicationRequest resources
-from FHIR JSON bundles or NDJSON exports, normalising them into
-pandas DataFrames compatible with clinops temporal and monitor modules.
+Loads Patient, Observation, and Condition resources from FHIR JSON bundles
+or NDJSON exports, normalising them into pandas DataFrames compatible with
+clinops temporal and monitor modules.
 
 The JSON is parsed with the standard library; no extra dependency is needed.
 """
@@ -19,7 +19,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-ResourceType = Literal["Patient", "Observation", "Condition", "MedicationRequest"]
+ResourceType = Literal["Patient", "Observation", "Condition"]
 
 
 class FHIRLoader:
@@ -46,16 +46,23 @@ class FHIRLoader:
         logger.info(f"FHIRLoader initialised — source={self._source}")
 
     def patients(self) -> pd.DataFrame:
-        """Load Patient resources → DataFrame with demographics."""
+        """
+        Load Patient resources → DataFrame with demographics.
+
+        ``deceased`` is ``True`` when the resource has ``deceasedBoolean: true``
+        or a ``deceasedDateTime``; the date, if given, is in ``deceased_time``.
+        """
         records = self._load_resources("Patient")
         rows = []
         for r in records:
+            deceased_time = r.get("deceasedDateTime")
             rows.append(
                 {
                     "patient_id": r.get("id"),
                     "gender": r.get("gender"),
                     "birth_date": r.get("birthDate"),
-                    "deceased": r.get("deceasedBoolean", False),
+                    "deceased": bool(r.get("deceasedBoolean", False)) or deceased_time is not None,
+                    "deceased_time": deceased_time,
                 }
             )
         return pd.DataFrame(rows)
@@ -67,6 +74,14 @@ class FHIRLoader:
     ) -> pd.DataFrame:
         """
         Load Observation resources → long-format DataFrame.
+
+        One row per value. An Observation with ``component`` entries and no
+        top-level value, such as a blood pressure panel, gives one row per
+        component, with that component's code and value and the panel's
+        ``observation_id``. ``effective_time`` is ``effectiveDateTime``, or the
+        start of ``effectivePeriod``. ``patient_id`` is the id from
+        ``subject.reference``, whether written ``Patient/<id>`` or
+        ``urn:uuid:<id>``, so it matches :meth:`patients`.
 
         Parameters
         ----------
@@ -81,24 +96,25 @@ class FHIRLoader:
         for r in records:
             if category is not None and category not in _category_codes(r):
                 continue
-            code_obj = r.get("code", {})
-            codings = code_obj.get("coding", [])
-            loinc = next(
-                (c["code"] for c in codings if "loinc" in c.get("system", "").lower()), None
-            )
-            value = r.get("valueQuantity", {})
-            rows.append(
-                {
-                    "observation_id": r.get("id"),
-                    "patient_id": r.get("subject", {}).get("reference", "").split("/")[-1],
-                    "loinc_code": loinc,
-                    "display": code_obj.get("text"),
-                    "value": value.get("value"),
-                    "unit": value.get("unit"),
-                    "effective_time": r.get("effectiveDateTime"),
-                    "status": r.get("status"),
-                }
-            )
+            effective = r.get("effectiveDateTime") or r.get("effectivePeriod", {}).get("start")
+            parts = [r]
+            if "valueQuantity" not in r and r.get("component"):
+                parts = r["component"]
+            for part in parts:
+                code_obj = part.get("code", {})
+                value = part.get("valueQuantity", {})
+                rows.append(
+                    {
+                        "observation_id": r.get("id"),
+                        "patient_id": _reference_id(r.get("subject", {})),
+                        "loinc_code": _loinc(code_obj),
+                        "display": code_obj.get("text"),
+                        "value": value.get("value"),
+                        "unit": value.get("unit"),
+                        "effective_time": effective,
+                        "status": r.get("status"),
+                    }
+                )
         df = pd.DataFrame(rows, columns=_OBSERVATION_COLUMNS)
         if loinc_codes:
             df = df[df["loinc_code"].isin(loinc_codes)]
@@ -113,7 +129,7 @@ class FHIRLoader:
             rows.append(
                 {
                     "condition_id": r.get("id"),
-                    "patient_id": r.get("subject", {}).get("reference", "").split("/")[-1],
+                    "patient_id": _reference_id(r.get("subject", {})),
                     "code": codings[0].get("code") if codings else None,
                     "system": codings[0].get("system") if codings else None,
                     "display": codings[0].get("display") if codings else None,
@@ -185,6 +201,20 @@ _OBSERVATION_COLUMNS = [
     "effective_time",
     "status",
 ]
+
+
+def _reference_id(reference: dict[str, Any]) -> str:
+    """Return the id in a FHIR reference: ``Patient/<id>`` or ``urn:uuid:<id>``."""
+    ref: str = reference.get("reference", "")
+    return ref.removeprefix("urn:uuid:").split("/")[-1]
+
+
+def _loinc(code: dict[str, Any]) -> str | None:
+    """Return the first LOINC code in a CodeableConcept, if any."""
+    return next(
+        (c["code"] for c in code.get("coding", []) if "loinc" in c.get("system", "").lower()),
+        None,
+    )
 
 
 def _category_codes(resource: dict[str, Any]) -> set[str]:

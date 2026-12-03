@@ -97,7 +97,7 @@ Replace the synthetic data generation block in either notebook with:
 from clinops.ingest import MimicTableLoader
 
 tbl      = MimicTableLoader("/data/mimic-iv-2.2")
-cohort   = [10000032, 10000980, ...]   # your subject_id list
+cohort   = [10000032, 10001217, ...]   # your subject_id list
 
 charts   = tbl.chartevents(subject_ids=cohort)
 icustays = tbl.icustays(subject_ids=cohort, with_los_band=True)

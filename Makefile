@@ -68,8 +68,8 @@ test:
 	@pytest
 
 lint:
-	@ruff check $(PKG)/ tests/
-	@ruff format --check $(PKG)/ tests/
+	@ruff check .
+	@ruff format --check .
 	@mypy $(PKG)/
 
 build:

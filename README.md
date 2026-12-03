@@ -13,6 +13,9 @@ and time-series feature engineering for healthcare AI research.
 
 **Docs:** https://clinops.readthedocs.io/ &nbsp;|&nbsp; **PyPI:** https://pypi.org/project/clinops/
 
+**Install:** `pip install clinops` (Python 3.12+). Cloud extras, data access, and
+development setup are under [Installation](#installation).
+
 ---
 
 ![clinops pipeline diagram](https://raw.githubusercontent.com/chaitanyakasaraneni/clinops/main/imgs/clinops_v0.1.png)
@@ -144,12 +147,12 @@ No `ColumnSpec` definitions, no schema boilerplate.
 ```python
 from clinops.ingest import MimicTableLoader
 
-# chunk_size streams chartevents/labevents and filters each chunk,
-# so the multi-GB tables never have to fit in memory
+# chunk_size streams chartevents/labevents and filters each chunk, so with a
+# filter (subject_ids, item_ids, ...) only the matching rows are held in memory
 tbl = MimicTableLoader("/data/mimic-iv-2.2", chunk_size=1_000_000)
 
 # ICU vitals — charttime parsed as datetime automatically
-charts = tbl.chartevents(subject_ids=[10000032, 10000980])
+charts = tbl.chartevents(subject_ids=[10000032, 10001217])
 
 # Lab results — reference range columns dropped by default (sparse in most exports)
 labs = tbl.labevents(subject_ids=[10000032], with_ref_range=True)
@@ -186,13 +189,14 @@ from clinops.ingest import MimicLoader
 
 loader = MimicLoader("/data/mimic-iv-2.2")
 
+# Dates are shifted per patient, so a time range is usually per patient
 charts = loader.chartevents(
-    subject_ids=[10000032, 10000980],
-    start_time="2150-01-01",
-    end_time="2150-01-10",
+    subject_ids=[10000032],
+    start_time="2180-07-23",
+    end_time="2180-07-24",
 )
-labs  = loader.labevents(subject_ids=[10000032, 10000980])
-stays = loader.icustays(subject_ids=[10000032, 10000980])
+labs  = loader.labevents(subject_ids=[10000032, 10001217])
+stays = loader.icustays(subject_ids=[10000032, 10001217])
 ```
 
 ### Load eICU-CRD (multi-centre external validation)
@@ -222,8 +226,10 @@ split = GroupedPatientSplitter(
 ).split(meta)
 ```
 
-Large tables (`vitalPeriodic`, `nurseCharting`, `lab`, …) are read in chunks, so
-the 6–11 GB files never have to fit in memory.
+Large CSV tables (`vitalPeriodic`, `nurseCharting`, `lab`, …) are read in chunks and
+filtered by stay as they are read. When you pass stay ids (as `EicuTableLoader` does for
+its cohort), only those stays' rows are held in memory. Without a filter, every row is
+kept, so the result is the whole 6–11 GB table. Parquet files are read whole.
 
 ### Load FHIR R4 resources
 
@@ -342,8 +348,19 @@ windower = TemporalWindower(
     min_observations=3,
 )
 
+# charts: chartevents from MimicTableLoader above.
+# One column per vital sign: pivot chartevents (one row per measurement)
+VITALS = {220045: "heart_rate", 220277: "spo2", 220210: "resp_rate", 220052: "map", 220181: "map"}
+vitals = (
+    charts[charts["itemid"].isin(VITALS)]
+    .assign(vital=lambda d: d["itemid"].map(VITALS))
+    .pivot_table(index=["subject_id", "stay_id", "charttime"], columns="vital", values="valuenum")
+    .reset_index()
+    .rename_axis(columns=None)
+)
+
 windows = windower.fit_transform(
-    df=charts,
+    df=vitals,
     id_col="subject_id",
     time_col="charttime",
     feature_cols=["heart_rate", "spo2", "resp_rate", "map"],
@@ -427,14 +444,24 @@ memorises patient-specific patterns rather than generalising.
 from clinops.split import TemporalSplitter
 
 result = TemporalSplitter(cutoff="2155-01-01", time_col="charttime").split(df)
-# or auto-compute cutoff from the data:
-result = TemporalSplitter(train_frac=0.8, time_col="charttime").split(df)
-
 print(result.summary())
 # Train: 38,400 rows (80.0%)
 # Test:   9,600 rows (20.0%)
 # cutoff: 2155-01-01 00:00:00
+# ...
+
+# Or place the cutoff 80% of the way through the data's time range
+result = TemporalSplitter(train_frac=0.8, time_col="charttime").split(df)
 ```
+
+`train_frac` is a fraction of the time range, not of the rows: the cutoff is placed
+that far between the earliest and latest time, so the share of rows in train
+depends on how the data are spread over time.
+
+MIMIC shifts every patient's dates by a different random offset, so a calendar
+cutoff across patients does not separate real time periods. For a temporal
+validation on MIMIC-IV, split on `anchor_year_group` from `patients` (the real
+three-year range of each patient's stay) instead.
 
 ### Patient-level split — no leakage across admissions
 
@@ -482,6 +509,24 @@ pip install clinops[gcp]      # adds GCS storage for clinops.orchestrate
 pip install clinops[aws]      # adds S3 storage and Step Functions for clinops.orchestrate
 pip install -e ".[dev]"       # development
 ```
+
+### Data access
+
+MIMIC-IV, MIMIC-III, and eICU-CRD are distributed by PhysioNet and require a
+credentialed account and a signed data use agreement. Open demo subsets, which need
+no credentialing, are available for trying the loaders:
+[MIMIC-IV demo](https://physionet.org/content/mimic-iv-demo/2.2/) and
+[eICU-CRD demo](https://physionet.org/content/eicu-crd-demo/2.0.1/).
+The tutorial notebooks use synthetic data and need neither.
+
+### Cloud credentials
+
+`clinops.orchestrate` uses the standard credential chains of the cloud SDKs; clinops
+stores no keys itself. For GCS, set up Application Default Credentials
+(`gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`) or pass
+`credentials_path`. For S3 and Step Functions, use the AWS credential chain
+(environment variables, `~/.aws/credentials`, or an instance role) or pass `profile`.
+See the [orchestrate guide](https://clinops.readthedocs.io/en/latest/guide/orchestrate/).
 
 ---
 

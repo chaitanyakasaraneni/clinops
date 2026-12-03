@@ -214,7 +214,7 @@ class TestTemporalWindower:
         assert "heart_rate" in result.columns
         assert "spo2" in result.columns
 
-    def test_missing_feature_col_produces_nan(self):
+    def test_missing_feature_col_produces_nan(self, caplog):
         base = datetime(2023, 1, 1)
         df = pd.DataFrame(
             {
@@ -232,6 +232,7 @@ class TestTemporalWindower:
         )
         assert "nonexistent" in result.columns
         assert result["nonexistent"].isna().all()
+        assert "['nonexistent']" in caplog.text
 
     def test_all_nan_feature_within_window_gives_nan(self):
         base = datetime(2023, 1, 1)
@@ -304,20 +305,10 @@ class TestTemporalWindower:
         result = windower.fit_transform(df, "subject_id", "charttime", ["heart_rate"])
         assert result["heart_rate"].iloc[0] == pytest.approx(70.0)
 
-    def test_unknown_aggregation_falls_back_to_mean(self):
-        base = datetime(2023, 1, 1)
-        df = pd.DataFrame(
-            {
-                "subject_id": [1, 1, 1],
-                "charttime": [base + timedelta(hours=h) for h in range(3)],
-                "heart_rate": [70.0, 80.0, 90.0],
-            }
-        )
-        windower = TemporalWindower(
-            window_hours=6, step_hours=6, aggregations={"heart_rate": "p95"}
-        )
-        result = windower.fit_transform(df, "subject_id", "charttime", ["heart_rate"])
-        assert result["heart_rate"].iloc[0] == pytest.approx(80.0)
+    def test_unknown_aggregation_raises(self):
+        # "p95" used to fall back to the mean without a word.
+        with pytest.raises(ValueError, match="Unknown aggregation"):
+            TemporalWindower(window_hours=6, step_hours=6, aggregations={"heart_rate": "p95"})
 
     def test_label_col_extracted_as_last_value(self):
         base = datetime(2023, 1, 1)
@@ -1110,3 +1101,132 @@ class TestWindowerShortData:
                 self._df({1: 30}), id_col="subject_id", time_col="charttime", feature_cols=["hr"]
             )
         assert "produced no windows" not in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# Input validation: invalid arguments raise instead of being ignored
+# ---------------------------------------------------------------------------
+
+
+def _hourly(n=12, **cols):
+    return pd.DataFrame(
+        {
+            "subject_id": 1,
+            "charttime": pd.date_range("2150-01-01", periods=n, freq="h"),
+            "heart_rate": 80.0,
+            **cols,
+        }
+    )
+
+
+class TestWindowerValidation:
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [
+            ({"window_hours": 0}, "window_hours"),
+            ({"window_hours": -6}, "window_hours"),
+            ({"step_hours": 0}, "step_hours"),  # used to loop forever
+            ({"step_hours": -6}, "step_hours"),
+            ({"min_observations": 0}, "min_observations"),
+        ],
+    )
+    def test_invalid_sizes_raise(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            TemporalWindower(**kwargs)
+
+    def test_callable_aggregation_accepted(self):
+        w = TemporalWindower(window_hours=6, step_hours=6, aggregations={"heart_rate": max})
+        out = w.fit_transform(_hourly(), "subject_id", "charttime", ["heart_rate"])
+        assert out["heart_rate"].iloc[0] == 80.0
+
+    def test_first_aggregation(self):
+        df = _hourly()
+        df["heart_rate"] = np.arange(12.0)
+        w = TemporalWindower(window_hours=6, step_hours=6, aggregations={"heart_rate": "first"})
+        out = w.fit_transform(df, "subject_id", "charttime", ["heart_rate"])
+        assert out["heart_rate"].tolist() == [0.0, 6.0]
+
+    def test_missing_id_or_time_column_raises(self):
+        with pytest.raises(ValueError, match="missing column"):
+            TemporalWindower().fit_transform(_hourly(), "stay_id", "charttime")
+        with pytest.raises(ValueError, match="missing column"):
+            TemporalWindower().fit_transform(_hourly(), "subject_id", "time")
+
+    def test_item_col_without_value_col_raises(self):
+        with pytest.raises(ValueError, match="both item_col and value_col"):
+            TemporalWindower().fit_transform(_hourly(), "subject_id", "charttime", item_col="x")
+
+    def test_feature_cols_with_long_format_raises(self):
+        df = _hourly(itemid=220045, valuenum=80.0)
+        with pytest.raises(ValueError, match="feature_cols applies to wide input"):
+            TemporalWindower().fit_transform(
+                df,
+                "subject_id",
+                "charttime",
+                ["heart_rate"],
+                value_col="valuenum",
+                item_col="itemid",
+            )
+
+    def test_label_col_missing_raises(self):
+        with pytest.raises(ValueError, match="label_col 'died' not found"):
+            TemporalWindower(label_col="died").fit_transform(_hourly(), "subject_id", "charttime")
+
+    def test_label_col_in_feature_cols_raises(self):
+        with pytest.raises(ValueError, match="outcome into the features"):
+            TemporalWindower(label_col="died").fit_transform(
+                _hourly(died=1), "subject_id", "charttime", ["heart_rate", "died"]
+            )
+
+    def test_default_features_leave_out_label(self):
+        # The numeric label used to be averaged into the features.
+        out = TemporalWindower(window_hours=6, step_hours=6, label_col="died").fit_transform(
+            _hourly(died=1), "subject_id", "charttime"
+        )
+        assert "died" not in out.columns
+        assert out["label"].tolist() == [1, 1]
+
+    def test_long_format_keeps_label(self):
+        # label_col used to be dropped by the pivot, so long input had no labels.
+        df = _hourly(itemid=220045, valuenum=80.0, died=[0] * 11 + [1])
+        out = TemporalWindower(window_hours=6, step_hours=6, label_col="died").fit_transform(
+            df.drop(columns="heart_rate"),
+            "subject_id",
+            "charttime",
+            value_col="valuenum",
+            item_col="itemid",
+        )
+        assert out["label"].tolist() == [0, 1]
+        assert "died" not in out.columns.drop("label")
+
+
+class TestImputerValidation:
+    def test_missing_id_col_raises_instead_of_filling_across_patients(self):
+        df = pd.DataFrame({"subject_id": [1, 1, 2, 2], "hr": [70.0, np.nan, np.nan, 90.0]})
+        imputer = Imputer(ImputationStrategy.FORWARD_FILL, id_col="patient_id")
+        with pytest.raises(ValueError, match="id_col 'patient_id' not found"):
+            imputer.transform(df)
+        with pytest.raises(ValueError, match="id_col 'patient_id' not found"):
+            imputer.fit(df)
+
+    def test_missing_time_col_raises(self):
+        df = pd.DataFrame({"hr": [70.0, np.nan]})
+        imputer = Imputer(ImputationStrategy.FORWARD_FILL, max_gap_hours=2, time_col="charttime")
+        with pytest.raises(ValueError, match="time_col 'charttime' not found"):
+            imputer.transform(df)
+
+    def test_negative_max_gap_hours_raises(self):
+        with pytest.raises(ValueError, match="non-negative"):
+            Imputer(ImputationStrategy.FORWARD_FILL, max_gap_hours=-1, time_col="charttime")
+
+
+class TestCohortAlignerWindow:
+    def test_empty_window_raises(self):
+        with pytest.raises(ValueError, match="Empty alignment window"):
+            CohortAligner(max_hours_before=0, max_hours_after=-5)
+
+    def test_window_starting_after_anchor_allowed(self):
+        events = _hourly()
+        anchors = pd.DataFrame({"subject_id": [1], "icu_intime": [events["charttime"][0]]})
+        aligned = CohortAligner(max_hours_before=-2, max_hours_after=4).align(events, anchors)
+        assert aligned["hours_from_anchor"].tolist() == [2.0, 3.0, 4.0]

@@ -19,8 +19,8 @@ pytest tests/ -v
 ## Linting and formatting
 
 ```bash
-ruff check clinops/
-ruff format clinops/
+ruff check .
+ruff format .
 mypy clinops/ --ignore-missing-imports
 ```
 

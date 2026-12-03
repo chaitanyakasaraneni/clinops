@@ -20,6 +20,8 @@ from clinops.temporal.imputation import ImputationStrategy, Imputer
 
 logger = logging.getLogger(__name__)
 
+_AGGREGATIONS = {"mean", "median", "min", "max", "first", "last"}
+
 
 @dataclass
 class WindowConfig:
@@ -34,8 +36,8 @@ class WindowConfig:
         Step size between consecutive windows (< window_hours = overlapping).
         Set equal to window_hours for tumbling (non-overlapping) windows.
     min_observations:
-        Minimum number of non-null observations required per window.
-        Windows below this threshold are dropped.
+        Minimum number of input rows (measurement times) required per
+        window. Windows below this threshold are dropped.
     imputation:
         Strategy for features with no observations in a window; see
         :class:`TemporalWindower`.
@@ -87,10 +89,13 @@ class TemporalWindower:
         Drop windows with fewer input rows (measurement times) than this.
         Default 1.
     aggregations:
-        Column → aggregation function mapping. If empty, mean is used for
-        all numeric columns.
+        Column → aggregation mapping: one of ``"mean"``, ``"median"``,
+        ``"min"``, ``"max"``, ``"first"``, ``"last"``, or a callable taking the
+        window's non-null values. Columns not listed use the mean.
     label_col:
-        Column name of binary/multi-class outcome labels (optional).
+        Column name of binary/multi-class outcome labels (optional). It is
+        never used as a feature: it is left out of the default features, and
+        listing it in ``feature_cols`` raises ``ValueError``.
     label_fn:
         How to derive the label for a window. Default: last non-null value.
 
@@ -137,6 +142,22 @@ class TemporalWindower:
             label_col=label_col,
             label_fn=label_fn,
         )
+        if not window_hours > 0:
+            raise ValueError(f"window_hours must be positive, got {window_hours}")
+        if not step_hours > 0:
+            raise ValueError(f"step_hours must be positive, got {step_hours}")
+        if min_observations < 1:
+            raise ValueError(f"min_observations must be at least 1, got {min_observations}")
+        unknown = {
+            col: agg
+            for col, agg in self.config.aggregations.items()
+            if not callable(agg) and agg not in _AGGREGATIONS
+        }
+        if unknown:
+            raise ValueError(
+                f"Unknown aggregation(s) {unknown}; use one of {sorted(_AGGREGATIONS)} "
+                "or a callable."
+            )
         if imputation in (ImputationStrategy.MEAN, ImputationStrategy.MEDIAN):
             raise ValueError(
                 f"imputation={imputation.value!r} is not supported in TemporalWindower because "
@@ -182,11 +203,18 @@ class TemporalWindower:
         time_col:
             Datetime column for temporal ordering.
         feature_cols:
-            Columns to include as features (wide format).
+            Columns to include as features (wide format). A listed column that
+            is not in ``df`` is all NaN in the output (keeping one schema
+            across sites), and a warning names it. Default: every numeric column except ``id_col``,
+            ``time_col``, and ``label_col``. That includes other id columns
+            such as ``hadm_id`` or ``stay_id``, so passing the list is
+            recommended. Not accepted with ``item_col``/``value_col``, where
+            every item becomes a feature; filter ``item_col`` first instead.
         value_col:
-            Numeric value column (long format with item_col).
+            Numeric value column (long format, together with ``item_col``).
         item_col:
-            Item identifier column (long format, e.g. itemid).
+            Item identifier column (long format, e.g. itemid, together with
+            ``value_col``).
 
         Returns
         -------
@@ -196,18 +224,49 @@ class TemporalWindower:
             and optionally ``label``. If no subject has a window, the frame
             is empty but still has these columns.
         """
+        label_col = self.config.label_col
+        if (item_col is None) != (value_col is None):
+            raise ValueError("Long-format input needs both item_col and value_col.")
+        long_format = item_col is not None and value_col is not None
+        if long_format and feature_cols is not None:
+            raise ValueError(
+                "feature_cols applies to wide input. With item_col/value_col every item "
+                "becomes a feature; filter item_col before windowing instead."
+            )
+        needed = [id_col, time_col, *([item_col, value_col] if long_format else [])]
+        missing = [c for c in needed if c not in df.columns]
+        if missing:
+            raise ValueError(f"TemporalWindower: df is missing column(s) {missing}")
+        if label_col is not None and label_col not in df.columns:
+            raise ValueError(f"label_col {label_col!r} not found in df")
+
         df = df.copy()
         df[time_col] = pd.to_datetime(df[time_col])
 
         # Pivot long → wide if item/value columns given
         if item_col and value_col:
+            labels = df[[id_col, time_col, label_col]] if label_col else None
             df = self._pivot_long_to_wide(df, id_col, time_col, item_col, value_col)
             feature_cols = [c for c in df.columns if c not in [id_col, time_col]]
-
-        if feature_cols is None:
+            if labels is not None:
+                labels = labels.dropna(subset=[label_col]).drop_duplicates([id_col, time_col])
+                df = df.merge(labels, on=[id_col, time_col], how="left")
+        elif feature_cols is None:
+            excluded = {id_col, time_col, label_col}
             feature_cols = [
-                c for c in df.select_dtypes(include=[np.number]).columns if c not in [id_col]
+                c for c in df.select_dtypes(include=[np.number]).columns if c not in excluded
             ]
+        else:
+            absent = [c for c in feature_cols if c not in df.columns]
+            if absent:
+                logger.warning(
+                    f"feature_cols not in df, so they are all NaN in the output: {absent}"
+                )
+            if label_col in feature_cols:
+                raise ValueError(
+                    f"label_col {label_col!r} is also in feature_cols, which would put the "
+                    "outcome into the features."
+                )
 
         logger.info(
             f"Windowing {len(df):,} rows for {df[id_col].nunique()} subjects "
@@ -314,10 +373,8 @@ class TemporalWindower:
                 row[col] = series.max()
             elif agg_fn == "last":
                 row[col] = series.iloc[-1]
-            elif agg_fn == "first":
+            else:  # "first"; names are validated in __init__
                 row[col] = series.iloc[0]
-            else:
-                row[col] = series.mean()
 
         if self.config.label_col and self.config.label_col in window_df.columns:
             label_series = window_df[self.config.label_col].dropna()
