@@ -545,13 +545,17 @@ See the [orchestrate guide](https://clinops.readthedocs.io/en/latest/guide/orche
 
 ## Generative AI usage disclosure
 
-This library was developed with assistance from Claude (Anthropic) as an AI pair-programming tool. Specifically, Claude was used for:
+clinops is developed with AI assistance. Claude (Anthropic), via Claude Code
+(Claude Opus models, including Opus 5.5), is used to find and fix bugs, to draft
+tests, docstrings, documentation and review responses, and to check results on the
+open PhysioNet demo datasets.
 
-- **Generating test cases** — unit test drafts for edge cases (e.g., empty DataFrames, single-patient cohorts, missing unit columns), all reviewed and validated against real expected outputs
-- **Drafting docstrings** — inline documentation for public methods, reviewed and corrected for accuracy by the author
-- **Iterating on error messages** — improving the clarity of `ValueError` and `logger.warning` messages
+GitHub Copilot reviews pull requests automatically.
 
-All generated code was reviewed, tested, and validated by the author prior to release.
+The maintainer decides what to build and how, reviews and edits every
+AI-assisted change, and requires tests and CI to pass before merging.
+Contributors using AI tools are asked to disclose it in their pull request.
+
 ---
 
 ## Contributing
