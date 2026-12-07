@@ -1135,3 +1135,16 @@ def test_no_usable_gcs_gives_nan(eicu_dir: Path, category: str, label: str, valu
     nc.to_csv(path, index=False)
     fm = EicuTableLoader(eicu_dir, config=TEST_CFG).build_feature_matrix()
     assert fm["gcs_total"].isna().all()
+
+
+def test_gcs_fractional_and_conflicting_values_dropped(eicu_dir: Path):
+    rows = [(10, "GCS Total", "12.5")]  # fractional total
+    rows += [(70, "GCS Total", "15"), (70, "GCS Total", "8")]  # conflicting totals
+    rows += [*_exam(130, 4, 5, 6), (130, "Motor", "5")]  # conflicting Motor
+    rows += [(190, "GCS Total", "11"), (190, "GCS Total", "11")]  # repeated, consistent
+    _write_gcs(eicu_dir, 201, rows)
+    gcs = _gcs_by_hour(eicu_dir)
+    assert np.isnan(gcs[0])
+    assert np.isnan(gcs[1])
+    assert np.isnan(gcs[2])
+    assert gcs[3] == 11

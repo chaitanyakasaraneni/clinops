@@ -1115,9 +1115,11 @@ class EicuTableLoader:
         """Extract hourly GCS total from nurseCharting (category 'Scores').
 
         Each exam (one stay and charting offset) is scored on its own: the
-        charted ``GCS Total`` when it lies in 3 to 15, otherwise Eyes + Verbal +
-        Motor when all three are charted at that offset and each is within its
-        scale (1-4, 1-5, 1-6). Exams with neither are left out, so an
+        charted ``GCS Total`` when it is a whole number from 3 to 15, otherwise
+        Eyes + Verbal + Motor when all three are charted at that offset as whole
+        numbers within their scales (1-4, 1-5, 1-6). Fractional values, and an
+        item charted twice at one offset with different values, are treated as
+        not charted. Exams with neither are left out, so an
         incomplete exam (for example no Verbal score while intubated) gives no
         value rather than a falsely low one. The hourly value is the mean of the
         exams scored in that hour.
@@ -1147,16 +1149,18 @@ class EicuTableLoader:
         gcs = gcs.dropna(subset=["part", "value", "offset"])
         low = gcs["part"].map(lambda k: _GCS_RANGES[k][0])
         high = gcs["part"].map(lambda k: _GCS_RANGES[k][1])
-        gcs = gcs[(gcs["value"] >= low) & (gcs["value"] <= high)]
+        whole = gcs["value"] % 1 == 0
+        gcs = gcs[whole & (gcs["value"] >= low) & (gcs["value"] <= high)]
         if gcs.empty:
             return empty
 
-        exams = (
-            gcs.groupby(["patientunitstayid", "offset", "part"])["value"]
-            .mean()
-            .unstack("part")
-            .reindex(columns=list(_GCS_RANGES))
+        # One value per item per exam; an item charted twice with different
+        # values at the same offset is ambiguous and dropped.
+        per_item = gcs.groupby(["patientunitstayid", "offset", "part"])["value"].agg(
+            ["min", "max"]
         )
+        consistent = per_item["min"] == per_item["max"]
+        exams = per_item.loc[consistent, "min"].unstack("part").reindex(columns=list(_GCS_RANGES))
         components = exams[["eyes", "verbal", "motor"]].sum(axis=1, min_count=3)
         exams["gcs_total"] = exams["total"].fillna(components)
         exams = exams.dropna(subset=["gcs_total"]).reset_index()

@@ -12,9 +12,10 @@ check of 0.7.0.
   exams were dropped, and otherwise components were summed per hour with no checks,
   so two exams in one hour gave about 30 and an exam missing Motor gave 9, which
   could set a false `neurological` label. Each exam (stay and charting offset) now
-  uses the charted total when it is between 3 and 15, otherwise Eyes + Verbal +
-  Motor when all three are charted and within their scales, and is otherwise left
-  out. The hourly value is the mean of that hour's exams. On the eICU-CRD demo
+  uses the charted total when it is a whole number from 3 to 15, otherwise Eyes +
+  Verbal + Motor when all three are charted as whole numbers within their scales,
+  and is otherwise left out. Fractional values, and an item charted twice at one
+  offset with different values, count as not charted. The hourly value is the mean of that hour's exams. On the eICU-CRD demo
   cohort, where every load contains charted totals, the feature matrix and labels
   are unchanged.
 - **`LICENSE` holds the full Apache License 2.0 text.** It previously had only the
