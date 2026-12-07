@@ -1061,10 +1061,12 @@ def _exam(offset: int, eyes: int | None, verbal: int | None, motor: int | None):
     return [(offset, name, str(v)) for name, v in parts if v is not None]
 
 
-def _gcs_by_hour(eicu_dir: Path, stay: int = 201) -> dict[int, float]:
-    fm = EicuTableLoader(eicu_dir, config=TEST_CFG).build_feature_matrix()
-    s = fm[fm["patientunitstayid"] == stay]
-    return dict(zip(s["hour"], s["gcs_total"], strict=True))
+def _gcs(eicu_dir: Path, stay: int = 201) -> dict[int, float]:
+    """Hourly GCS for ``stay`` straight from ``_hourly_gcs``, loaded together with
+    stay 101 (which charts totals): no carry-forward, no cohort filters."""
+    out = EicuTableLoader(eicu_dir, config=TEST_CFG)._hourly_gcs([101, stay])
+    out = out[out["patientunitstayid"] == stay]
+    return dict(zip(out["hour"].astype(int), out["gcs_total"], strict=True))
 
 
 def _neuro_by_hour(eicu_dir: Path, stay: int = 201) -> dict[int, int]:
@@ -1073,49 +1075,60 @@ def _neuro_by_hour(eicu_dir: Path, stay: int = 201) -> dict[int, int]:
     return dict(zip(s["hour"], s["neurological"], strict=True))
 
 
+def _full_exams(hours: range = range(8)) -> list[tuple[int, str, str]]:
+    return [r for h in hours for r in _exam(h * 60 + 10, 4, 5, 6)]
+
+
 def test_gcs_components_used_for_stays_without_total(eicu_dir: Path):
     # Other stays chart "GCS Total"; stay 201 charts only components.
-    _write_gcs(eicu_dir, 201, [r for h in range(8) for r in _exam(h * 60 + 10, 4, 5, 6)])
-    gcs = _gcs_by_hour(eicu_dir)
-    assert gcs[0] == 15
+    _write_gcs(eicu_dir, 201, _full_exams())
+    assert _gcs(eicu_dir) == dict.fromkeys(range(8), 15)
     assert set(_neuro_by_hour(eicu_dir).values()) == {0}
 
 
 def test_gcs_two_exams_in_one_hour_are_averaged_not_summed(eicu_dir: Path):
-    rows = [r for h in range(8) for r in _exam(h * 60 + 10, 4, 5, 6)]
-    rows += _exam(40, 4, 5, 6)  # second full exam in hour 0
-    _write_gcs(eicu_dir, 201, rows)
-    assert _gcs_by_hour(eicu_dir)[0] == 15
+    _write_gcs(eicu_dir, 201, [*_exam(10, 4, 5, 6), *_exam(40, 3, 4, 5)])
+    assert _gcs(eicu_dir) == {0: 13.5}
 
 
-def test_gcs_incomplete_exam_is_ignored(eicu_dir: Path):
-    rows = [r for h in range(8) for r in _exam(h * 60 + 10, 4, 5, 6)]
-    rows = [r for r in rows if r[0] != 70]  # drop the hour-1 exam
-    rows += _exam(70, 3, None, 6)  # no Verbal (e.g. intubated)
+def test_gcs_incomplete_exam_is_left_out(eicu_dir: Path):
+    _write_gcs(eicu_dir, 201, [*_exam(10, 4, 5, 6), *_exam(70, 3, None, 6)])
+    assert _gcs(eicu_dir) == {0: 15}  # hour 1 has no score, not E3+M6 = 9
+
+
+def test_gcs_incomplete_exam_sets_no_neurological_label(eicu_dir: Path):
+    # Every stay charts components only, so no load contains a total.
+    for stay in [101, 301, 501, 601, 701, 801]:
+        _write_gcs(eicu_dir, stay, _full_exams())
+    rows = [r for r in _full_exams() if r[0] != 70] + _exam(70, 3, None, 6)
     _write_gcs(eicu_dir, 201, rows)
-    # Hour 1 keeps hour 0's 15 (carried forward) instead of reading E3+M6 = 9.
-    assert _gcs_by_hour(eicu_dir)[1] == 15
     assert _neuro_by_hour(eicu_dir)[1] == 0
 
 
 def test_gcs_total_preferred_and_components_fill_other_exams(eicu_dir: Path):
-    rows = [(10, "GCS Total", "14"), *_exam(10, 4, 4, 6)]
-    rows += _exam(70, 4, 5, 6)  # hour 1: components only
+    rows = [(10, "GCS Total", "14"), *_exam(10, 4, 4, 5)]  # total wins over 13
+    rows += _exam(70, 4, 5, 6)  # components only
     rows += [(130, "GCS Total", "Unable to score due to medication"), *_exam(130, 2, 3, 5)]
+    rows += [(190, "GCS Total", "15"), (190, "GCS Total", "8"), *_exam(190, 3, 4, 5)]
     _write_gcs(eicu_dir, 201, rows)
-    gcs = _gcs_by_hour(eicu_dir)
-    assert gcs[0] == 14
-    assert gcs[1] == 15
-    assert gcs[2] == 10  # unscorable total, complete components
+    # Unscorable or conflicting totals fall back to complete components.
+    assert _gcs(eicu_dir) == {0: 14, 1: 15, 2: 10, 3: 12}
 
 
 def test_gcs_out_of_range_values_dropped(eicu_dir: Path):
     rows = [(10, "GCS Total", "45"), *_exam(70, 4, 5, 9), (130, "GCS Total", "11")]
     _write_gcs(eicu_dir, 201, rows)
-    gcs = _gcs_by_hour(eicu_dir)
-    assert np.isnan(gcs[0])
-    assert np.isnan(gcs[1])
-    assert gcs[2] == 11
+    assert _gcs(eicu_dir) == {2: 11}
+
+
+def test_gcs_fractional_and_conflicting_values_dropped(eicu_dir: Path):
+    rows = [(10, "GCS Total", "12.5"), *_exam(70, 4, 5, 6), (70, "Motor", "5.5")]
+    rows += [(130, "GCS Total", "15"), (130, "GCS Total", "8")]  # conflicting totals
+    rows += [*_exam(190, 4, 5, 6), (190, "Motor", "5")]  # conflicting Motor
+    rows += [*_exam(250, 4, 5, 6), (250, "Motor", "9")]  # conflict with an invalid value
+    rows += [(310, "GCS Total", "11"), (310, "GCS Total", "11")]  # repeated, consistent
+    _write_gcs(eicu_dir, 201, rows)
+    assert _gcs(eicu_dir) == {5: 11}
 
 
 @pytest.mark.parametrize(
@@ -1133,20 +1146,6 @@ def test_no_usable_gcs_gives_nan(eicu_dir: Path, category: str, label: str, valu
     nc["nursingchartcelltypevallabel"] = label
     nc["nursingchartvalue"] = value
     nc.to_csv(path, index=False)
+    assert _gcs(eicu_dir) == {}
     fm = EicuTableLoader(eicu_dir, config=TEST_CFG).build_feature_matrix()
     assert fm["gcs_total"].isna().all()
-
-
-def test_gcs_fractional_and_conflicting_values_dropped(eicu_dir: Path):
-    rows = [(10, "GCS Total", "12.5")]  # fractional total
-    rows += [(70, "GCS Total", "15"), (70, "GCS Total", "8")]  # conflicting totals
-    rows += [*_exam(130, 4, 5, 6), (130, "Motor", "5")]  # conflicting Motor
-    rows += [(190, "GCS Total", "11"), (190, "GCS Total", "11")]  # repeated, consistent
-    rows += [*_exam(250, 4, 5, 6), (250, "Motor", "9")]  # conflict with an invalid value
-    _write_gcs(eicu_dir, 201, rows)
-    gcs = _gcs_by_hour(eicu_dir)
-    assert np.isnan(gcs[0])
-    assert np.isnan(gcs[1])
-    assert np.isnan(gcs[2])
-    assert gcs[3] == 11
-    assert gcs[4] == 11  # hour 4 not scored; hour 3's value carried forward

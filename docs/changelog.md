@@ -15,9 +15,11 @@ check of 0.7.0.
   uses the charted total when it is a whole number from 3 to 15, otherwise Eyes +
   Verbal + Motor when all three are charted as whole numbers within their scales,
   and is otherwise left out. Fractional values, and an item charted twice at one
-  offset with different values, count as not charted. The hourly value is the mean of that hour's exams. On the eICU-CRD demo
-  cohort, where every load contains charted totals, the feature matrix and labels
-  are unchanged.
+  offset with different values, count as not charted. The hourly value is the mean
+  of that hour's exams. On the eICU-CRD demo cohort the feature matrix and labels
+  are unchanged: no demo exam has three numeric components without a valid total,
+  so the component rule is exercised only by the synthetic tests. GCS charted
+  outside the `Scores` category (`Score (Glasgow Coma Scale)`) is still not read.
 - **`LICENSE` holds the full Apache License 2.0 text.** It previously had only the
   short notice. Package metadata now uses the SPDX expression `Apache-2.0`
   (`License-Expression`) and ships the file in the wheel.

@@ -1117,12 +1117,19 @@ class EicuTableLoader:
         Each exam (one stay and charting offset) is scored on its own: the
         charted ``GCS Total`` when it is a whole number from 3 to 15, otherwise
         Eyes + Verbal + Motor when all three are charted at that offset as whole
-        numbers within their scales (1-4, 1-5, 1-6). Fractional values, and an
-        item charted twice at one offset with different values, are treated as
-        not charted. Exams with neither are left out, so an
-        incomplete exam (for example no Verbal score while intubated) gives no
-        value rather than a falsely low one. The hourly value is the mean of the
+        numbers within their scales (1-4, 1-5, 1-6). When a valid total and the
+        components disagree, the total is used. Fractional values, and an item
+        charted twice at one offset with different values, count as not
+        charted. Exams that cannot be scored this way (for example no Verbal
+        score while intubated, or "Unable to score due to medication") are left
+        out rather than given a partial sum. The hourly value is the mean of the
         exams scored in that hour.
+
+        Hours without a scored exam are missing here, and the feature matrix
+        carries the last scored value forward, so a sedated patient keeps their
+        last assessable GCS until the next scored exam. GCS charted outside the
+        ``Scores`` category (for example ``Score (Glasgow Coma Scale)`` under
+        ``Other Vital Signs and Infusions``) is not read.
         """
         empty = pd.DataFrame(columns=["patientunitstayid", "hour", "gcs_total"])
         nc = self._loader.load_nurse_charting(
