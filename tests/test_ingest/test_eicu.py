@@ -1098,10 +1098,12 @@ def test_gcs_incomplete_exam_is_left_out(eicu_dir: Path):
 
 def test_gcs_incomplete_exam_sets_no_neurological_label(eicu_dir: Path):
     # Every stay charts components only, so no load contains a total.
-    for stay in [101, 301, 501, 601, 701, 801]:
+    path = eicu_dir / "nurseCharting.csv"
+    for stay in set(pd.read_csv(path)["patientunitstayid"]) - {201}:
         _write_gcs(eicu_dir, stay, _full_exams())
     rows = [r for r in _full_exams() if r[0] != 70] + _exam(70, 3, None, 6)
     _write_gcs(eicu_dir, 201, rows)
+    assert not pd.read_csv(path)["nursingchartcelltypevalname"].eq("GCS Total").any()
     assert _neuro_by_hour(eicu_dir)[1] == 0
 
 
@@ -1122,7 +1124,8 @@ def test_gcs_out_of_range_values_dropped(eicu_dir: Path):
 
 
 def test_gcs_fractional_and_conflicting_values_dropped(eicu_dir: Path):
-    rows = [(10, "GCS Total", "12.5"), *_exam(70, 4, 5, 6), (70, "Motor", "5.5")]
+    rows = [(10, "GCS Total", "12.5")]  # fractional total
+    rows += [(70, "Eyes", "4"), (70, "Verbal", "5"), (70, "Motor", "5.5")]  # fractional Motor
     rows += [(130, "GCS Total", "15"), (130, "GCS Total", "8")]  # conflicting totals
     rows += [*_exam(190, 4, 5, 6), (190, "Motor", "5")]  # conflicting Motor
     rows += [*_exam(250, 4, 5, 6), (250, "Motor", "9")]  # conflict with an invalid value
