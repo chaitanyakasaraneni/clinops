@@ -239,7 +239,6 @@ change, and requires tests and continuous integration to pass before merging.
 The author thanks the MIMIC project team at the MIT Laboratory for Computational
 Physiology for maintaining the MIMIC-IV database and making it available to the
 research community, and the pyOpenSci editor and reviewers for their review of
-`clinops`. [TODO: author to state funding, or that this work received no specific
-funding.]
+`clinops`. This work received no specific funding.
 
 # References
