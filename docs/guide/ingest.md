@@ -120,7 +120,7 @@ MIMIC in ways that break naïve loaders, all handled here:
 | `age` is a **string**; `> 89` for de-identified elders | `parse_eicu_age` → 90.0 |
 | `uniquepid` (patient) ≠ `patientunitstayid` (stay) | `GroupedPatientSplitter` groups by patient |
 | Labs are **long-format free text** (`labname`) | Harmonised via `eicu_lab_map`; unmapped names warn, never crash |
-| GCS lives in `nurseCharting` (`Scores`), not `lab` | Extracted and merged automatically |
+| GCS lives in `nurseCharting` (`Scores`), not `lab`, as a total and/or Eyes, Verbal and Motor components | Each exam scored from its total, or from all three components when the total is missing or unscorable; incomplete exams are left out |
 | DNR status lives in `carePlanGeneral`, not `diagnosis` | Cohort excludes DNR-within-6h from the correct table |
 | `vitalPeriodic` / `nurseCharting` are 6–11 GB | CSV read in chunks and filtered per chunk: with stay ids, only those stays' rows are held in memory; without a filter, the whole table is (Parquet is read whole) |
 

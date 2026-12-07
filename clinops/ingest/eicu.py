@@ -37,7 +37,9 @@ Key eICU schema facts (verified against an eICU-CRD v2.0 download, not docs):
 - Lab results are **long-format free text** (``lab.labname``) — harmonised via
   :mod:`clinops.ingest.mappings.eicu_lab_map`.
 - GCS is in ``nurseCharting`` under category ``Scores`` /
-  ``Glasgow coma score`` (valname ``GCS Total``), **not** in ``lab``.
+  ``Glasgow coma score``, **not** in ``lab``. It is charted as ``GCS Total``
+  and/or the ``Eyes``, ``Verbal`` and ``Motor`` components; each exam is
+  scored separately (see ``EicuTableLoader._hourly_gcs``).
 - Vasopressor use comes from charted infusion rates in ``infusionDrug`` (see
   ``EicuCohortConfig.vasopressor_source``). ``medication`` holds *orders*, not
   administrations, and about 40% of its rows have no ``drugname`` (only a
@@ -601,6 +603,15 @@ _VITAL_SOURCES: dict[str, str] = {
 }
 _VITAL_FEATURES: list[str] = list(_VITAL_SOURCES.keys())
 
+#: Valid range of each GCS item in ``nurseCharting``; values outside it are
+#: dropped as charting errors.
+_GCS_RANGES: dict[str, tuple[int, int]] = {
+    "total": (3, 15),
+    "eyes": (1, 4),
+    "verbal": (1, 5),
+    "motor": (1, 6),
+}
+
 #: 9 lab features. ``gcs_total`` is sourced from nurseCharting, not lab; the
 #: rest come from the long-format lab table via ``eicu_lab_map``.
 _LAB_FEATURES: list[str] = [
@@ -1101,12 +1112,31 @@ class EicuTableLoader:
         return wide
 
     def _hourly_gcs(self, stay_ids: list[int]) -> pd.DataFrame:
-        """Extract hourly GCS total from nurseCharting (category 'Scores')."""
+        """Extract hourly GCS total from nurseCharting (category 'Scores').
+
+        Each exam (one stay and charting offset) is scored on its own: the
+        charted ``GCS Total`` when it is a whole number from 3 to 15, otherwise
+        Eyes + Verbal + Motor when all three are charted at that offset as whole
+        numbers within their scales (1-4, 1-5, 1-6). When a valid total and the
+        components disagree, the total is used. Fractional values, and an item
+        charted twice at one offset with different values, count as not
+        charted. Exams that cannot be scored this way (for example no Verbal
+        score while intubated, or "Unable to score due to medication") are left
+        out rather than given a partial sum. The hourly value is the mean of the
+        exams scored in that hour.
+
+        Hours without a scored exam are missing here, and the feature matrix
+        carries the last scored value forward, so a sedated patient keeps their
+        last assessable GCS until the next scored exam. GCS charted outside the
+        ``Scores`` category (for example ``Score (Glasgow Coma Scale)`` under
+        ``Other Vital Signs and Infusions``) is not read.
+        """
+        empty = pd.DataFrame(columns=["patientunitstayid", "hour", "gcs_total"])
         nc = self._loader.load_nurse_charting(
             patient_unit_stay_ids=stay_ids, categories=["Scores"]
         )
         if nc.empty:
-            return pd.DataFrame(columns=["patientunitstayid", "hour", "gcs_total"])
+            return empty
 
         label = nc["nursingchartcelltypevallabel"].astype(str)
         is_gcs = label.str.contains("Glasgow", case=False, na=False) | label.str.contains(
@@ -1114,25 +1144,42 @@ class EicuTableLoader:
         )
         gcs = nc[is_gcs].copy()
         if gcs.empty:
-            return pd.DataFrame(columns=["patientunitstayid", "hour", "gcs_total"])
+            return empty
 
+        valname = gcs["nursingchartcelltypevalname"].astype(str).str.lower()
+        part = pd.Series(pd.NA, index=gcs.index, dtype="object")
+        for name in _GCS_RANGES:
+            part[valname.str.contains(name, regex=False)] = name
+        gcs["part"] = part
         gcs["value"] = pd.to_numeric(gcs["nursingchartvalue"], errors="coerce")
-        gcs["hour"] = (pd.to_numeric(gcs["nursingchartoffset"], errors="coerce") // 60).astype(
-            "Int64"
+        gcs["offset"] = pd.to_numeric(gcs["nursingchartoffset"], errors="coerce")
+        gcs = gcs.dropna(subset=["part", "value", "offset"])
+
+        # One value per item per exam. An item charted twice at the same offset
+        # with different numbers is ambiguous and dropped, whether or not one of
+        # the numbers would be valid on its own.
+        per_item = gcs.groupby(["patientunitstayid", "offset", "part"])["value"].agg(
+            ["min", "max"]
         )
-        gcs = gcs[(gcs["hour"] >= 0) & (gcs["hour"] < self._cfg.max_icu_hours)]
+        item = per_item.loc[per_item["min"] == per_item["max"], "min"].reset_index()
+        low = item["part"].map(lambda k: _GCS_RANGES[k][0])
+        high = item["part"].map(lambda k: _GCS_RANGES[k][1])
+        whole = item["min"] % 1 == 0
+        item = item[whole & (item["min"] >= low) & (item["min"] <= high)]
+        if item.empty:
+            return empty
 
-        valname = gcs["nursingchartcelltypevalname"].astype(str)
-        total = gcs[valname.str.contains("Total", case=False, na=False)]
-        if not total.empty:
-            return total.groupby(["patientunitstayid", "hour"], as_index=False).agg(
-                gcs_total=("value", "mean")
-            )
+        exams = item.pivot(
+            index=["patientunitstayid", "offset"], columns="part", values="min"
+        ).reindex(columns=list(_GCS_RANGES))
+        components = exams[["eyes", "verbal", "motor"]].sum(axis=1, min_count=3)
+        exams["gcs_total"] = exams["total"].fillna(components)
+        exams = exams.dropna(subset=["gcs_total"]).reset_index()
 
-        # Fall back to summing Eyes + Verbal + Motor components per (stay, hour).
-        comp = gcs[valname.str.contains("Eyes|Verbal|Motor", case=False, na=False, regex=True)]
-        return comp.groupby(["patientunitstayid", "hour"], as_index=False).agg(
-            gcs_total=("value", "sum")
+        exams["hour"] = (exams["offset"] // 60).astype("Int64")
+        exams = exams[(exams["hour"] >= 0) & (exams["hour"] < self._cfg.max_icu_hours)]
+        return exams.groupby(["patientunitstayid", "hour"], as_index=False).agg(
+            gcs_total=("gcs_total", "mean")
         )
 
     def _interval_flag(

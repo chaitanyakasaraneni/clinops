@@ -132,7 +132,7 @@ pipelines as AWS Step Functions state machines.
 
 All transformers follow the scikit-learn `fit`/`transform`/`fit_transform`
 interface where applicable. The library is fully typed and passes `mypy --strict`.
-Continuous integration runs the test suite (nearly 600 tests, about 95% line
+Continuous integration runs the test suite (about 600 tests, about 95% line
 coverage) on Python 3.12 to 3.14 with pandas 2 and 3, executes every docstring
 example, and runs the getting-started walkthrough and the example below on
 synthetic MIMIC-IV data.

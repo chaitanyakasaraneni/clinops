@@ -16,8 +16,8 @@ authors:
 repository-code: "https://github.com/chaitanyakasaraneni/clinops"
 url: "https://clinops.readthedocs.io"
 license: Apache-2.0
-version: 0.7.0
-date-released: "2026-12-02"
+version: 0.7.1
+date-released: "2026-12-06"
 keywords:
   - healthcare
   - clinical machine learning
