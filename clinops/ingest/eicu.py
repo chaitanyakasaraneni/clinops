@@ -1147,20 +1147,24 @@ class EicuTableLoader:
         gcs["value"] = pd.to_numeric(gcs["nursingchartvalue"], errors="coerce")
         gcs["offset"] = pd.to_numeric(gcs["nursingchartoffset"], errors="coerce")
         gcs = gcs.dropna(subset=["part", "value", "offset"])
-        low = gcs["part"].map(lambda k: _GCS_RANGES[k][0])
-        high = gcs["part"].map(lambda k: _GCS_RANGES[k][1])
-        whole = gcs["value"] % 1 == 0
-        gcs = gcs[whole & (gcs["value"] >= low) & (gcs["value"] <= high)]
-        if gcs.empty:
-            return empty
 
-        # One value per item per exam; an item charted twice with different
-        # values at the same offset is ambiguous and dropped.
+        # One value per item per exam. An item charted twice at the same offset
+        # with different numbers is ambiguous and dropped, whether or not one of
+        # the numbers would be valid on its own.
         per_item = gcs.groupby(["patientunitstayid", "offset", "part"])["value"].agg(
             ["min", "max"]
         )
-        consistent = per_item["min"] == per_item["max"]
-        exams = per_item.loc[consistent, "min"].unstack("part").reindex(columns=list(_GCS_RANGES))
+        item = per_item.loc[per_item["min"] == per_item["max"], "min"].reset_index()
+        low = item["part"].map(lambda k: _GCS_RANGES[k][0])
+        high = item["part"].map(lambda k: _GCS_RANGES[k][1])
+        whole = item["min"] % 1 == 0
+        item = item[whole & (item["min"] >= low) & (item["min"] <= high)]
+        if item.empty:
+            return empty
+
+        exams = item.pivot(
+            index=["patientunitstayid", "offset"], columns="part", values="min"
+        ).reindex(columns=list(_GCS_RANGES))
         components = exams[["eyes", "verbal", "motor"]].sum(axis=1, min_count=3)
         exams["gcs_total"] = exams["total"].fillna(components)
         exams = exams.dropna(subset=["gcs_total"]).reset_index()

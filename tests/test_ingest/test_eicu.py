@@ -1142,9 +1142,11 @@ def test_gcs_fractional_and_conflicting_values_dropped(eicu_dir: Path):
     rows += [(70, "GCS Total", "15"), (70, "GCS Total", "8")]  # conflicting totals
     rows += [*_exam(130, 4, 5, 6), (130, "Motor", "5")]  # conflicting Motor
     rows += [(190, "GCS Total", "11"), (190, "GCS Total", "11")]  # repeated, consistent
+    rows += [*_exam(250, 4, 5, 6), (250, "Motor", "9")]  # conflict with an invalid value
     _write_gcs(eicu_dir, 201, rows)
     gcs = _gcs_by_hour(eicu_dir)
     assert np.isnan(gcs[0])
     assert np.isnan(gcs[1])
     assert np.isnan(gcs[2])
     assert gcs[3] == 11
+    assert gcs[4] == 11  # hour 4 not scored; hour 3's value carried forward
