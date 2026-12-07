@@ -151,7 +151,7 @@ def test_walkthrough_runs_with_readmitted_patients(mimic_root: Path) -> None:
 
 
 def test_paper_example_runs(mimic_root: Path) -> None:
-    code = python_blocks(PAPER, "# Example Usage", "# Availability")
+    code = python_blocks(PAPER, "# Example usage", "# AI usage disclosure")
     ns = run(code, PAPER, mimic_root)
 
     # Mapped ICD-9 and ICD-10 codes get their chapter; the unmapped ICD-9 code
