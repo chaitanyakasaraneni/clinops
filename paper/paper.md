@@ -225,10 +225,14 @@ print(result.summary())
 
 # AI usage disclosure
 
-[TODO: author to write. JOSS requires the tools and models used (with versions),
-where they were used (code, tests, documentation, paper text), the nature and
-scope of that use, and confirmation that the author reviewed, edited, and
-validated all AI-assisted output and made the core design decisions.]
+`clinops` is developed with AI assistance. Claude (Anthropic), via Claude Code
+(Claude Opus models, including Opus 5.5), is used to find and fix bugs, to draft
+tests, docstrings, documentation and review responses, and to check results on the
+open PhysioNet demo datasets. Claude also helped draft and copy-edit this paper.
+GitHub Copilot reviews pull requests automatically.
+
+The author decides what to build and how, reviews and edits every AI-assisted
+change, and requires tests and continuous integration to pass before merging.
 
 # Acknowledgements
 

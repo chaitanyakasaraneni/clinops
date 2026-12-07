@@ -545,11 +545,16 @@ See the [orchestrate guide](https://clinops.readthedocs.io/en/latest/guide/orche
 
 ## Generative AI usage disclosure
 
-[TODO: author to write before merging. State the tools and models used (with
-versions), where they were used (code, tests, documentation, paper text, review
-responses), the nature and scope of that use, and that the author reviewed, edited,
-and validated all AI-assisted output and made the core design decisions. Keep it
-consistent with the AI usage disclosure in `paper/paper.md`.]
+clinops is developed with AI assistance. Claude (Anthropic), via Claude Code
+(Claude Opus models, including Opus 5.5), is used to find and fix bugs, to draft
+tests, docstrings, documentation and review responses, and to check results on the
+open PhysioNet demo datasets.
+
+GitHub Copilot reviews pull requests automatically.
+
+The maintainer decides what to build and how, reviews and edits every
+AI-assisted change, and requires tests and CI to pass before merging.
+Contributors using AI tools are asked to disclose it in their pull request.
 
 ---
 
