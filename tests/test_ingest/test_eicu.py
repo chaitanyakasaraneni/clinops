@@ -1026,3 +1026,112 @@ class TestDrugCodeTally:
         tally = _DrugCodeTally()
         tally.tally(pd.DataFrame({"drugname": ["NOREPINEPHRINE"]}))
         assert tally.vasopressor_codes() == set()
+
+
+# ---------------------------------------------------------------------------
+# GCS is scored per exam: charted total, else three complete components.
+# ---------------------------------------------------------------------------
+
+
+def _write_gcs(eicu_dir: Path, stay: int, rows: list[tuple[int, str, str]]) -> None:
+    """Replace ``stay``'s GCS charting with ``(offset_minutes, valname, value)`` rows."""
+    path = eicu_dir / "nurseCharting.csv"
+    nc = pd.read_csv(path)
+    nc = nc[nc["patientunitstayid"] != stay]
+    new = pd.DataFrame(
+        [
+            {
+                "nursingchartid": 900000 + i,
+                "patientunitstayid": stay,
+                "nursingchartoffset": offset,
+                "nursingchartentryoffset": offset,
+                "nursingchartcelltypecat": "Scores",
+                "nursingchartcelltypevallabel": "Glasgow coma score",
+                "nursingchartcelltypevalname": name,
+                "nursingchartvalue": value,
+            }
+            for i, (offset, name, value) in enumerate(rows)
+        ]
+    )
+    pd.concat([nc, new], ignore_index=True).to_csv(path, index=False)
+
+
+def _exam(offset: int, eyes: int | None, verbal: int | None, motor: int | None):
+    parts = [("Eyes", eyes), ("Verbal", verbal), ("Motor", motor)]
+    return [(offset, name, str(v)) for name, v in parts if v is not None]
+
+
+def _gcs_by_hour(eicu_dir: Path, stay: int = 201) -> dict[int, float]:
+    fm = EicuTableLoader(eicu_dir, config=TEST_CFG).build_feature_matrix()
+    s = fm[fm["patientunitstayid"] == stay]
+    return dict(zip(s["hour"], s["gcs_total"], strict=True))
+
+
+def _neuro_by_hour(eicu_dir: Path, stay: int = 201) -> dict[int, int]:
+    labels = EicuTableLoader(eicu_dir, config=TEST_CFG).build_labels()
+    s = labels[labels["patientunitstayid"] == stay]
+    return dict(zip(s["hour"], s["neurological"], strict=True))
+
+
+def test_gcs_components_used_for_stays_without_total(eicu_dir: Path):
+    # Other stays chart "GCS Total"; stay 201 charts only components.
+    _write_gcs(eicu_dir, 201, [r for h in range(8) for r in _exam(h * 60 + 10, 4, 5, 6)])
+    gcs = _gcs_by_hour(eicu_dir)
+    assert gcs[0] == 15
+    assert set(_neuro_by_hour(eicu_dir).values()) == {0}
+
+
+def test_gcs_two_exams_in_one_hour_are_averaged_not_summed(eicu_dir: Path):
+    rows = [r for h in range(8) for r in _exam(h * 60 + 10, 4, 5, 6)]
+    rows += _exam(40, 4, 5, 6)  # second full exam in hour 0
+    _write_gcs(eicu_dir, 201, rows)
+    assert _gcs_by_hour(eicu_dir)[0] == 15
+
+
+def test_gcs_incomplete_exam_is_ignored(eicu_dir: Path):
+    rows = [r for h in range(8) for r in _exam(h * 60 + 10, 4, 5, 6)]
+    rows = [r for r in rows if r[0] != 70]  # drop the hour-1 exam
+    rows += _exam(70, 3, None, 6)  # no Verbal (e.g. intubated)
+    _write_gcs(eicu_dir, 201, rows)
+    # Hour 1 keeps hour 0's 15 (carried forward) instead of reading E3+M6 = 9.
+    assert _gcs_by_hour(eicu_dir)[1] == 15
+    assert _neuro_by_hour(eicu_dir)[1] == 0
+
+
+def test_gcs_total_preferred_and_components_fill_other_exams(eicu_dir: Path):
+    rows = [(10, "GCS Total", "14"), *_exam(10, 4, 4, 6)]
+    rows += _exam(70, 4, 5, 6)  # hour 1: components only
+    rows += [(130, "GCS Total", "Unable to score due to medication"), *_exam(130, 2, 3, 5)]
+    _write_gcs(eicu_dir, 201, rows)
+    gcs = _gcs_by_hour(eicu_dir)
+    assert gcs[0] == 14
+    assert gcs[1] == 15
+    assert gcs[2] == 10  # unscorable total, complete components
+
+
+def test_gcs_out_of_range_values_dropped(eicu_dir: Path):
+    rows = [(10, "GCS Total", "45"), *_exam(70, 4, 5, 9), (130, "GCS Total", "11")]
+    _write_gcs(eicu_dir, 201, rows)
+    gcs = _gcs_by_hour(eicu_dir)
+    assert np.isnan(gcs[0])
+    assert np.isnan(gcs[1])
+    assert gcs[2] == 11
+
+
+@pytest.mark.parametrize(
+    ("category", "label", "value"),
+    [
+        ("Vital Signs", "Heart Rate", "80"),  # no Scores rows at all
+        ("Scores", "Braden Scale", "18"),  # Scores, but no GCS
+        ("Scores", "Glasgow coma score", "Unable to score due to medication"),
+    ],
+)
+def test_no_usable_gcs_gives_nan(eicu_dir: Path, category: str, label: str, value: str):
+    path = eicu_dir / "nurseCharting.csv"
+    nc = pd.read_csv(path)
+    nc["nursingchartcelltypecat"] = category
+    nc["nursingchartcelltypevallabel"] = label
+    nc["nursingchartvalue"] = value
+    nc.to_csv(path, index=False)
+    fm = EicuTableLoader(eicu_dir, config=TEST_CFG).build_feature_matrix()
+    assert fm["gcs_total"].isna().all()
