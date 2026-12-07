@@ -545,13 +545,12 @@ See the [orchestrate guide](https://clinops.readthedocs.io/en/latest/guide/orche
 
 ## Generative AI usage disclosure
 
-This library was developed with assistance from Claude (Anthropic) as an AI pair-programming tool. Specifically, Claude was used for:
+[TODO: author to write before merging. State the tools and models used (with
+versions), where they were used (code, tests, documentation, paper text, review
+responses), the nature and scope of that use, and that the author reviewed, edited,
+and validated all AI-assisted output and made the core design decisions. Keep it
+consistent with the AI usage disclosure in `paper/paper.md`.]
 
-- **Generating test cases** — unit test drafts for edge cases (e.g., empty DataFrames, single-patient cohorts, missing unit columns), all reviewed and validated against real expected outputs
-- **Drafting docstrings** — inline documentation for public methods, reviewed and corrected for accuracy by the author
-- **Iterating on error messages** — improving the clarity of `ValueError` and `logger.warning` messages
-
-All generated code was reviewed, tested, and validated by the author prior to release.
 ---
 
 ## Contributing

@@ -33,7 +33,7 @@ the class of silent data errors — patient leakage, unit heterogeneity, ICD ver
 discontinuities, and physiologically impossible values — that commonly affect
 clinical ML workflows.
 
-# Statement of Need
+# Statement of need
 
 Building a clinical ML model requires solving a set of data engineering problems
 that are largely orthogonal to the scientific question being asked. Research
@@ -76,68 +76,98 @@ requires physiological reference knowledge, not statistical thresholds.
 abstractions. The library targets clinical ML researchers who need reliable data
 pipelines without re-implementing these safeguards from scratch on every project.
 
-# Software Description
+# State of the field
 
-`clinops` is organised into four core modules for building datasets, plus two
-for running pipelines in production:
+Several tools prepare the same critical care databases. MIMIC-Extract
+[@wang2020mimicextract] and FIDDLE [@tang2020fiddle] are end-to-end extraction
+pipelines: each turns MIMIC (and, for FIDDLE, eICU) tables into a fixed feature
+representation with built-in cleaning and aggregation choices. ricu
+[@bennett2023ricu] gives R users a harmonised interface to MIMIC, eICU, HiRID, and
+AUMCdb concepts. PyHealth [@yang2023pyhealth] is a PyTorch toolkit covering dataset
+loading, predefined clinical tasks, models, and training, and overlaps with
+`clinops` on loading, patient-level splitting, and ICD code mapping. scikit-learn
+[@sklearn] provides group-aware splitters such as `StratifiedGroupKFold`, but no
+clinical cleaning.
 
-**`clinops.ingest`** provides loaders for MIMIC-IV (tested with v2.0–v2.2),
-MIMIC-III, eICU-CRD, FHIR R4, and flat CSV/Parquet files with configurable schema
-validation. Large event tables are read in chunks with filters applied to each
-chunk, so only matching rows are held in memory. The `MimicTableLoader`
-class exposes the five tables most commonly needed in ICU cohort studies —
-`chartevents`, `labevents`, `admissions`, `diagnoses_icd`, and `icustays` — with
-pre-built schemas, automatic datetime parsing, and convenience flags such as
-`primary_only` (restricts diagnoses to the principal diagnosis per admission) and
-`with_los_band` (adds a categorical length-of-stay column).
+`clinops` occupies a different layer: composable pandas transformers that slot
+into an existing Python workflow, whether the model is a scikit-learn classifier,
+a statistical model, or a deep network. It is a separate library rather than a
+contribution to these projects because each fixes a design that this layer must
+avoid. The extraction pipelines commit users to one output representation;
+PyHealth's components are built around its own dataset and task objects and a
+PyTorch dependency; ricu is in R. The steps `clinops` adds, namely
+plausibility-bound clipping, unit normalisation, timestamp-cutoff splits, gap-aware
+windowing, and drift monitoring, are useful on their own and do not fit naturally
+inside any of those abstractions.
 
-**`clinops.preprocess`** provides three preprocessing transformers.
-`ClinicalOutlierClipper` clips, nulls, or flags values outside plausibility bounds
-for 37 vital signs and laboratory measurements. The bounds are deliberately wide
-limits, chosen by the authors rather than taken from a published source, that
-separate physically impossible values and recording errors from extreme but real
-measurements; all of them are documented and can be overridden. `UnitNormalizer` converts between 26 registered
-unit pairs (glucose mg/dL ↔ mmol/L, temperature °F ↔ °C, etc.) using either a
-companion unit column or unconditional explicit conversions. `ICDMapper` harmonises
-ICD-9-CM and ICD-10-CM diagnosis codes using the CMS General Equivalence Mappings
-[@cms_gem], ships with approximately 60 curated high-frequency mappings, and can
-load the full CMS GEM file for complete coverage.
+# Software design
 
-**`clinops.temporal`** provides tools for time-series feature extraction from
-clinical event data. `TemporalWindower` extracts fixed-size sliding or tumbling
-windows with gap-aware imputation that prevents stale carry-forward across
-observation gaps exceeding a configurable threshold. `LagFeatureBuilder` adds
-lagged and rolling-window features per patient. `CohortAligner` filters events to
-a specified time window relative to an anchor event (e.g., ICU admission), adding
-an `hours_from_anchor` column for downstream temporal modelling. `Imputer` provides
-fit/transform imputation (mean, median, forward fill, zero, indicator) fitted on
-training data and applied to test data without leakage; backward fill and linear
-interpolation, which draw on later values, are kept for retrospective work and
-warn when used.
+`clinops` has six modules. `clinops.ingest` loads MIMIC-III, MIMIC-IV
+[@johnson2023mimic], eICU-CRD [@pollard2018eicu], FHIR R4 [@hl7fhir], and flat
+files; `clinops.preprocess` provides `ClinicalOutlierClipper` (37 plausibility
+bounds), `UnitNormalizer` (26 conversions), and `ICDMapper` (CMS General
+Equivalence Mappings [@cms_gem]); `clinops.temporal` provides anchoring,
+windowing, lag features, and imputation; `clinops.split` provides temporal,
+patient-level, stratified, and grouped splitters; `clinops.monitor` checks data
+quality and drift; and `clinops.orchestrate` stores artifacts on cloud storage and
+deploys pipelines to AWS Step Functions. Five design decisions shape the library.
 
-**`clinops.split`** provides three patient-aware splitting strategies.
-`TemporalSplitter` partitions by a time cutoff, preventing future observations
-from appearing in training. `PatientSplitter` assigns complete patient records to
-either train or test, with a guarantee that no `subject_id` appears in both
-partitions. `StratifiedPatientSplitter` extends patient-level splitting with
-stratification on a binary or multiclass outcome column, sampling each class at the
-test fraction so both splits approximately keep the population class proportions
-(a class with a single patient can only be placed in one split) — critical for imbalanced clinical endpoints such as in-hospital
-mortality (typically 5–15% in ICU cohorts).
+**DataFrames in, DataFrames out.** Every component accepts and returns pandas
+DataFrames rather than a custom dataset object, so outputs can be inspected at any
+step and passed to any modelling library. The cost is that data must fit in
+memory; loaders reduce this by reading large event tables in chunks and keeping
+only rows that match the requested stays or items.
 
-**`clinops.monitor`** checks incoming batches for data quality problems and
-distribution drift against a reference dataset, and **`clinops.orchestrate`**
-stores pipeline artifacts on Google Cloud Storage or Amazon S3 and deploys
-pipelines as AWS Step Functions state machines.
+**The scikit-learn interface, with fitting enforced.** Transformers use
+`fit`/`transform`, so statistics such as imputation means are learned from
+training data only. Where using test data would leak information, the library
+raises instead of falling back: an unfitted mean or median `Imputer` refuses to
+compute statistics from the data it is imputing.
 
-All transformers follow the scikit-learn `fit`/`transform`/`fit_transform`
-interface where applicable. The library is fully typed and passes `mypy --strict`.
-Continuous integration runs the test suite (about 600 tests, about 95% line
-coverage) on Python 3.12 to 3.14 with pandas 2 and 3, executes every docstring
-example, and runs the getting-started walkthrough and the example below on
-synthetic MIMIC-IV data.
+**Fail loudly rather than silently.** Configurations are validated pydantic models,
+and invalid settings raise errors instead of being clamped or ignored. Splitters
+check that no patient appears in more than one partition, and the eICU builder
+raises a `LeakageError` if a label-only variable reaches the feature matrix.
 
-# Example Usage
+**Clinical knowledge as inspectable data.** Plausibility bounds, unit conversions,
+and ICD mappings are plain tables that users can read and override. Each unit
+conversion is defined once and its reverse is the exact reciprocal, so values
+survive a round trip.
+
+**Dataset quirks encoded in adapters.** Database-specific conventions are handled
+explicitly in each loader and were checked against real downloads rather than
+documentation alone: eICU's minute offsets from unit admission, its free-text lab
+names, its de-identified ages (`"> 89"`), and its Glasgow Coma Scale charted in
+`nurseCharting` rather than the lab table. Label definitions that depend on such
+choices are configurable; for example, eICU organ-deterioration labels can fire
+only in hours where the trigger variable was measured (`label_mode="observed"`)
+or use carried-forward values.
+
+The library is fully typed and passes `mypy --strict`. Continuous integration runs
+about 600 tests (about 95% line coverage) on Python 3.12 to 3.14 with pandas 2 and
+3, executes every docstring example, and runs the example below on synthetic
+MIMIC-IV data.
+
+# Research impact statement
+
+@kasaraneni2026multiorgan developed a model that predicts deterioration in five
+organ systems from 22 hourly features, using physiology-only outcome labels, and
+evaluated it on MIMIC-III. That study extracted its data with SQL and named
+external validation on eICU-CRD as the next step. `clinops` provides the pipeline
+for that validation. Its eICU-CRD adapter builds the same 22 hourly features and
+the same 24-hour observation and 6-hour prediction windows from the raw eICU
+tables. It applies the paper's physiology-only label criteria, except that the
+hepatic label uses bilirubin alone, and it raises an error if a label-only variable
+reaches the features. It splits by patient rather than by admission time. The
+validation study itself is in progress.
+
+`clinops` has been released on PyPI since February 2026 (`pip install clinops`),
+and versions 0.7.0 and 0.7.1 address the findings of its pyOpenSci peer review. The
+source is on GitHub at
+[https://github.com/chaitanyakasaraneni/clinops](https://github.com/chaitanyakasaraneni/clinops)
+under the Apache 2.0 license.
+
+# Example usage
 
 The example below builds a leakage-safe mortality-prediction dataset from the first
 48 hours of each ICU stay in MIMIC-IV.
@@ -193,25 +223,19 @@ result = StratifiedPatientSplitter(
 print(result.summary())
 ```
 
-# Availability
+# AI usage disclosure
 
-`clinops` is available on PyPI (`pip install clinops`) and GitHub at
-[https://github.com/chaitanyakasaraneni/clinops](https://github.com/chaitanyakasaraneni/clinops)
-under the Apache 2.0 license. The library requires Python 3.12+ and has no
-dependency on proprietary data sources; the included end-to-end example
-(`examples/e2e_example.py`) runs entirely on synthetic data.
-
-# AI Usage Disclosure
-
-The initial draft of this paper was developed with assistance from Claude
-(Anthropic), a large language model. The author reviewed, edited, and verified
-all content for accuracy and correctness. The software itself — including all
-source code, tests, and documentation — was written by the author independently.
+[TODO: author to write. JOSS requires the tools and models used (with versions),
+where they were used (code, tests, documentation, paper text), the nature and
+scope of that use, and confirmation that the author reviewed, edited, and
+validated all AI-assisted output and made the core design decisions.]
 
 # Acknowledgements
 
 The author thanks the MIMIC project team at the MIT Laboratory for Computational
 Physiology for maintaining the MIMIC-IV database and making it available to the
-research community.
+research community, and the pyOpenSci editor and reviewers for their review of
+`clinops`. [TODO: author to state funding, or that this work received no specific
+funding.]
 
 # References
