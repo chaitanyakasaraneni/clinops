@@ -571,7 +571,7 @@ Citation metadata is in [`CITATION.cff`](CITATION.cff); GitHub's **Cite this rep
   title   = {clinops: Clinical ML Pipeline Toolkit},
   year    = {2026},
   url     = {https://github.com/chaitanyakasaraneni/clinops},
-  version = {0.7.0}
+  version = {0.7.1}
 }
 ```
 

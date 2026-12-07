@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.1 (2026-12-06)
+
+Fixes two findings from the final [pyOpenSci review](https://github.com/pyOpenSci/software-submission/issues/362)
+check of 0.7.0.
+
+### Fixed
+
+- **eICU GCS is scored per exam.** 0.7.0 chose once per load between `GCS Total`
+  and the Eyes/Verbal/Motor components: if any stay charted a total, component-only
+  exams were dropped, and otherwise components were summed per hour with no checks,
+  so two exams in one hour gave about 30 and an exam missing Motor gave 9, which
+  could set a false `neurological` label. Each exam (stay and charting offset) now
+  uses the charted total when it is between 3 and 15, otherwise Eyes + Verbal +
+  Motor when all three are charted and within their scales, and is otherwise left
+  out. The hourly value is the mean of that hour's exams. On the eICU-CRD demo
+  cohort, where every load contains charted totals, the feature matrix and labels
+  are unchanged.
+- **`LICENSE` holds the full Apache License 2.0 text.** It previously had only the
+  short notice. Package metadata now uses the SPDX expression `Apache-2.0`
+  (`License-Expression`) and ships the file in the wheel.
+
 ## 0.7.0 (2026-12-02)
 
 Addresses the second round of [pyOpenSci review](https://github.com/pyOpenSci/software-submission/issues/362)
