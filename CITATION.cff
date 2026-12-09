@@ -15,6 +15,7 @@ authors:
     affiliation: "Independent Researcher, Chicago, Illinois, USA"
 repository-code: "https://github.com/chaitanyakasaraneni/clinops"
 url: "https://clinops.readthedocs.io"
+doi: "10.5281/zenodo.24992747"
 license: Apache-2.0
 version: 0.7.1
 date-released: "2026-12-06"

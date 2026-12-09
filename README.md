@@ -6,10 +6,12 @@ and time-series feature engineering for healthcare AI research.
 [![PyPI version](https://img.shields.io/pypi/v/clinops.svg)](https://pypi.org/project/clinops/)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-yellow.svg)](https://opensource.org/licenses/Apache-2.0)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)\
 [![Tests](https://github.com/chaitanyakasaraneni/clinops/actions/workflows/ci.yml/badge.svg)](https://github.com/chaitanyakasaraneni/clinops/actions)
 [![Coverage](https://codecov.io/gh/chaitanyakasaraneni/clinops/branch/main/graph/badge.svg)](https://codecov.io/gh/chaitanyakasaraneni/clinops)
-[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
-[![Documentation](https://readthedocs.org/projects/clinops/badge/?version=latest)](https://clinops.readthedocs.io/)
+[![Documentation](https://readthedocs.org/projects/clinops/badge/?version=latest)](https://clinops.readthedocs.io/)\
+[![pyOpenSci Peer-Reviewed](https://www.pyopensci.org/badges/peer-reviewed.svg)](https://github.com/pyOpenSci/software-submission/issues/362)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24992747.svg)](https://doi.org/10.5281/zenodo.24992747)
 
 **Docs:** https://clinops.readthedocs.io/ &nbsp;|&nbsp; **PyPI:** https://pypi.org/project/clinops/
 
@@ -575,6 +577,7 @@ Citation metadata is in [`CITATION.cff`](CITATION.cff); GitHub's **Cite this rep
   title   = {clinops: Clinical ML Pipeline Toolkit},
   year    = {2026},
   url     = {https://github.com/chaitanyakasaraneni/clinops},
+  doi     = {10.5281/zenodo.24992747},
   version = {0.7.1}
 }
 ```
