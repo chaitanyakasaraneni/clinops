@@ -7,6 +7,9 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-yellow.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Tests](https://github.com/chaitanyakasaraneni/clinops/actions/workflows/ci.yml/badge.svg)](https://github.com/chaitanyakasaraneni/clinops/actions)
 
+[![pyOpenSci Peer-Reviewed](https://www.pyopensci.org/badges/peer-reviewed.svg)](https://github.com/pyOpenSci/software-submission/issues/362)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24992747.svg)](https://doi.org/10.5281/zenodo.24992747)
+
 ---
 
 Every healthcare AI project starts with the same two weeks of plumbing: loading MIMIC tables without hitting memory limits, clipping physiologically impossible values before they corrupt your model, normalizing glucose from mmol/L to mg/dL across sites, building time-series windows that handle clinical missingness correctly, and splitting data without leaking patients across folds. `clinops` packages those hard-won patterns into a single, well-tested library so your first notebook is actual science.
