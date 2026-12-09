@@ -16,7 +16,7 @@ authors:
 affiliations:
   - name: Independent Researcher, Chicago, Illinois, USA
     index: 1
-date: 23 February 2026
+date: 8 December 2026
 bibliography: paper.bib
 ---
 
