@@ -11,6 +11,7 @@ and time-series feature engineering for healthcare AI research.
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
 [![Documentation](https://readthedocs.org/projects/clinops/badge/?version=latest)](https://clinops.readthedocs.io/)
 [![pyOpenSci Peer-Reviewed](https://www.pyopensci.org/badges/peer-reviewed.svg)](https://github.com/pyOpenSci/software-submission/issues/362)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24992747.svg)](https://doi.org/10.5281/zenodo.24992747)
 
 **Docs:** https://clinops.readthedocs.io/ &nbsp;|&nbsp; **PyPI:** https://pypi.org/project/clinops/
 
@@ -576,6 +577,7 @@ Citation metadata is in [`CITATION.cff`](CITATION.cff); GitHub's **Cite this rep
   title   = {clinops: Clinical ML Pipeline Toolkit},
   year    = {2026},
   url     = {https://github.com/chaitanyakasaraneni/clinops},
+  doi     = {10.5281/zenodo.24992747},
   version = {0.7.1}
 }
 ```
